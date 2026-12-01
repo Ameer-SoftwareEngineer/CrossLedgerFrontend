@@ -1,0 +1,65 @@
+@inject AdminApiClient AdminApiClient
+
+<MudDialog>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" sm="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Type</MudText><MudText>@Flag.FlagType</MudText></MudItem>
+            <MudItem xs="12" sm="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Severity</MudText><MudText>@Flag.Severity</MudText></MudItem>
+            <MudItem xs="12"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Reason</MudText><MudText>@Flag.Reason</MudText></MudItem>
+            @if (Flag.AutoActionTaken is not null)
+            {
+                <MudItem xs="12"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Auto-action taken</MudText><MudText>@Flag.AutoActionTaken</MudText></MudItem>
+            }
+            <MudItem xs="12"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Raised</MudText><MudText>@Flag.RaisedAt.ToLocalTime().ToString("g")</MudText></MudItem>
+        </MudGrid>
+
+        <MudTextField @bind-Value="_resolutionNotes" Label="Resolution notes" Lines="3" Class="mt-4" />
+
+        @if (Flag.WalletId is not null)
+        {
+            <MudCheckBox T="bool" @bind-Value="_unfreezeWallet" Label="Also unfreeze the wallet" Class="mt-2" />
+        }
+
+        @if (_actionError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@_actionError</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Close</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ResolveAsync" Disabled="_isSubmitting">
+            @(_isSubmitting ? "Working..." : "Resolve")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public FraudFlagResponse Flag { get; set; } = null!;
+
+    private string? _resolutionNotes;
+    private bool _unfreezeWallet;
+    private string? _actionError;
+    private bool _isSubmitting;
+
+    private async Task ResolveAsync()
+    {
+        _isSubmitting = true;
+        _actionError = null;
+
+        var result = await AdminApiClient.ResolveFraudFlagAsync(Flag.Id, new ResolveFraudFlagRequest(_resolutionNotes, _unfreezeWallet));
+
+        _isSubmitting = false;
+
+        if (!result.IsSuccess)
+        {
+            _actionError = result.ErrorMessage;
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

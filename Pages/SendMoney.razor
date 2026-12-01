@@ -28,7 +28,9 @@ else if (_quote is null)
         <MudSelect T="Guid" @bind-Value="_sourceWalletId" Label="From wallet" @bind-Value:after="OnSourceWalletChanged">
             @foreach (var wallet in _wallets)
             {
-                <MudSelectItem T="Guid" Value="@wallet.WalletId">@wallet.Currency (@SupportedCurrencies.Format(wallet.Balance, wallet.Currency) available)</MudSelectItem>
+                <MudSelectItem T="Guid" Value="@wallet.WalletId" Disabled="@(wallet.Status == "Frozen")">
+                    @wallet.Currency (@SupportedCurrencies.Format(wallet.Balance, wallet.Currency) available)@(wallet.Status == "Frozen" ? " - Frozen" : "")
+                </MudSelectItem>
             }
         </MudSelect>
         <MudSelect T="string" @bind-Value="_targetCurrency" Label="To currency" Class="mt-4">
@@ -118,8 +120,8 @@ else
         _wallets = result.Value!.OrderBy(w => w.Currency).ToList();
         if (_wallets.Count > 0)
         {
-            var preselected = _wallets.FirstOrDefault(w => w.Currency == FromCurrency);
-            _sourceWalletId = (preselected ?? _wallets[0]).WalletId;
+            var preselected = _wallets.FirstOrDefault(w => w.Currency == FromCurrency && w.Status != "Frozen");
+            _sourceWalletId = (preselected ?? _wallets.FirstOrDefault(w => w.Status != "Frozen") ?? _wallets[0]).WalletId;
             _targetCurrency = TargetCurrencies.FirstOrDefault();
         }
     }

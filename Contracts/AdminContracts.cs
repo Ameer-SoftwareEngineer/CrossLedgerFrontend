@@ -96,3 +96,28 @@ public sealed record CardAuthorizationPendingManualReviewResponse(
     string ManualReviewReason,
     DateTimeOffset DecidedAt,
     DateTimeOffset ManualReviewFlaggedAt);
+
+public sealed record FraudFlagResponse(
+    Guid Id,
+    Guid? UserId,
+    Guid? WalletId,
+    string? SourceIpAddress,
+    string FlagType,
+    string Severity,
+    string Reason,
+    DateTimeOffset RaisedAt,
+    string Status,
+    DateTimeOffset? ResolvedAt,
+    Guid? ResolvedByAdminId,
+    string? ResolutionNotes,
+    string? AutoActionTaken);
+
+public sealed record FraudFlagPageResponse(IReadOnlyList<FraudFlagResponse> Entries, int TotalCount, int PageNumber, int PageSize);
+
+public sealed record ResolveFraudFlagRequest(string? ResolutionNotes, bool UnfreezeWallet);
+
+/// <summary>The live push from FraudAlertHub's "FraudFlagRaised" event - property names
+/// must match the backend's FraudFlagRaisedNotification exactly (System.Text.Json's
+/// SignalR hub protocol binds by name, case-insensitively).</summary>
+public sealed record FraudFlagRaisedNotification(
+    Guid FraudFlagId, string FlagType, string Severity, string Reason, Guid? UserId, Guid? WalletId, DateTimeOffset RaisedAt);

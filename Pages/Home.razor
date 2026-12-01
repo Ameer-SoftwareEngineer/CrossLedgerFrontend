@@ -90,8 +90,16 @@ else
                     <div class="cl-wallet-card-top">
                         <div class="cl-wallet-badge @AccentClass(i)">@wallet.Currency.Substring(0, 2)</div>
                         <MudText Typo="Typo.subtitle2" Class="cl-wallet-currency">@wallet.Currency</MudText>
+                        @if (wallet.Status == "Frozen")
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="ml-auto">Frozen</MudChip>
+                        }
                     </div>
                     <MudText Typo="Typo.h4" Class="cl-wallet-balance">@SupportedCurrencies.Format(wallet.Balance, wallet.Currency)</MudText>
+                    @if (wallet.Status == "Frozen")
+                    {
+                        <MudText Typo="Typo.caption" Class="cl-dash-subtitle">Sending and top-ups are disabled while this wallet is frozen - contact support.</MudText>
+                    }
                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary" Class="mt-1"
                                Href="@($"/wallets/{wallet.WalletId}/statement")">
                         View statement

@@ -353,6 +353,42 @@ public sealed class AdminApiClient
         return ApiResult<ManualTransferResponse>.Success(transfer);
     }
 
+    public async Task<ApiResult<FraudFlagPageResponse>> ListFraudFlagsAsync(int pageNumber, int pageSize, string? status = null)
+    {
+        var query = $"api/v1/admin/fraud-flags?pageNumber={pageNumber}&pageSize={pageSize}";
+        if (!string.IsNullOrEmpty(status))
+            query += $"&status={status}";
+
+        var response = await HttpCall.TrySendAsync(() => _http.GetAsync(query));
+        if (response is null)
+            return ApiResult<FraudFlagPageResponse>.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult<FraudFlagPageResponse>.Failed(code, message);
+        }
+
+        var page = await response.Content.ReadFromJsonAsync<FraudFlagPageResponse>()
+            ?? throw new InvalidOperationException("Fraud flags request succeeded but the response body was empty.");
+        return ApiResult<FraudFlagPageResponse>.Success(page);
+    }
+
+    public async Task<ApiResult> ResolveFraudFlagAsync(Guid fraudFlagId, ResolveFraudFlagRequest request)
+    {
+        var response = await HttpCall.TrySendAsync(() => _http.PostAsJsonAsync($"api/v1/admin/fraud-flags/{fraudFlagId}/resolve", request));
+        if (response is null)
+            return ApiResult.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult.Failed(code, message);
+        }
+
+        return ApiResult.Success();
+    }
+
     public async Task<ApiResult<KycDocumentFile>> GetKycDocumentAsync(Guid userId)
     {
         var response = await HttpCall.TrySendAsync(() => _http.GetAsync($"api/v1/admin/registrations/{userId}/document"));

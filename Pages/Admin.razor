@@ -1,8 +1,10 @@
 @page "/admin"
 @attribute [Authorize(Roles = "Admin")]
+@implements IAsyncDisposable
 @inject AdminApiClient AdminApiClient
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject TokenStore TokenStore
 
 <PageTitle>Admin console - CrossLedger</PageTitle>
 
@@ -46,6 +48,13 @@
             <div class="cl-admin-stat-icon"><MudIcon Icon="@Icons.Material.Filled.ReportProblem" /></div>
             <div class="cl-admin-stat-value">@_pendingManualReview.Count</div>
             <div class="cl-admin-stat-label">Authorizations needing review</div>
+        </div>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <div class="cl-admin-stat-card" @onclick="@(() => _activeTabIndex = 11)">
+            <div class="cl-admin-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Shield" /></div>
+            <div class="cl-admin-stat-value">@_openFraudFlagCount</div>
+            <div class="cl-admin-stat-label">Open fraud flags</div>
         </div>
     </MudItem>
 </MudGrid>
@@ -549,6 +558,52 @@
             </MudSimpleTable>
         }
     </MudTabPanel>
+
+    <MudTabPanel Text="@FraudFlagsTabText">
+        <MudText Typo="Typo.body2" Class="mb-4">
+            The fraud/threat-monitoring agent's output - an autonomous background cycle that watches logins,
+            transactions and admin actions for anomalies (impossible travel, transfer velocity spikes, credential
+            stuffing, admin-action bursts) and, for a High-severity signal, automatically revokes the affected
+            user's trusted devices and/or freezes the affected wallet pending review. New flags appear below live.
+        </MudText>
+        <MudTable @ref="_fraudFlagsTable" ServerData="LoadFraudFlagsAsync" Dense="true" Class="cl-admin-table">
+            <HeaderContent>
+                <MudTh>Raised</MudTh>
+                <MudTh>Type</MudTh>
+                <MudTh>Severity</MudTh>
+                <MudTh>Reason</MudTh>
+                <MudTh>Auto-action</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Raised">@context.RaisedAt.ToLocalTime().ToString("g")</MudTd>
+                <MudTd DataLabel="Type">@context.FlagType</MudTd>
+                <MudTd DataLabel="Severity">
+                    <MudChip T="string" Color="@SeverityColor(context.Severity)" Size="Size.Small">@context.Severity</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Reason">@context.Reason</MudTd>
+                <MudTd DataLabel="Auto-action">@(context.AutoActionTaken ?? "-")</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Color="@(context.Status == "Open" ? Color.Warning : Color.Success)" Size="Size.Small">@context.Status</MudChip>
+                </MudTd>
+                <MudTd DataLabel="">
+                    @if (context.Status == "Open")
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => ResolveFraudFlagAsync(context))">
+                            Resolve
+                        </MudButton>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText>No fraud flags raised yet.</MudText>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new[] { 10, 20, 50 }" />
+            </PagerContent>
+        </MudTable>
+    </MudTabPanel>
 </MudTabs>
 
 @code {
@@ -611,6 +666,12 @@
 
     private string ManualReviewTabText => _pendingManualReview.Count == 0 ? "Authorization review" : $"Authorization review ({_pendingManualReview.Count})";
 
+    private MudTable<FraudFlagResponse> _fraudFlagsTable = null!;
+    private int _openFraudFlagCount;
+    private HubConnection? _fraudAlertHubConnection;
+
+    private string FraudFlagsTabText => _openFraudFlagCount == 0 ? "Fraud & risk" : $"Fraud & risk ({_openFraudFlagCount})";
+
     protected override async Task OnInitializedAsync()
     {
         await LoadPendingRegistrationsAsync();
@@ -619,6 +680,8 @@
         await LoadUsersAsync();
         await LoadProviderHealthAsync();
         await LoadManualReviewAsync();
+        await LoadOpenFraudFlagCountAsync();
+        await ConnectFraudAlertsAsync();
     }
 
     private async Task LoadPendingRegistrationsAsync()
@@ -943,4 +1006,85 @@
         "Degraded" => Color.Warning,
         _ => Color.Error,
     };
+
+    private static Color SeverityColor(string severity) => severity switch
+    {
+        "Low" => Color.Info,
+        "Medium" => Color.Warning,
+        "High" => Color.Error,
+        _ => Color.Default,
+    };
+
+    private async Task<TableData<FraudFlagResponse>> LoadFraudFlagsAsync(TableState state, CancellationToken cancellationToken)
+    {
+        var result = await AdminApiClient.ListFraudFlagsAsync(state.Page + 1, state.PageSize);
+
+        if (!result.IsSuccess)
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to load fraud flags.", Severity.Error);
+            return new TableData<FraudFlagResponse> { Items = Array.Empty<FraudFlagResponse>(), TotalItems = 0 };
+        }
+
+        return new TableData<FraudFlagResponse> { Items = result.Value!.Entries, TotalItems = result.Value.TotalCount };
+    }
+
+    private async Task LoadOpenFraudFlagCountAsync()
+    {
+        var result = await AdminApiClient.ListFraudFlagsAsync(1, 1, "Open");
+        if (result.IsSuccess)
+            _openFraudFlagCount = result.Value!.TotalCount;
+    }
+
+    private async Task ResolveFraudFlagAsync(FraudFlagResponse flag)
+    {
+        var parameters = new DialogParameters<FraudFlagResolveDialog> { { x => x.Flag, flag } };
+        var dialog = await DialogService.ShowAsync<FraudFlagResolveDialog>("Resolve fraud flag", parameters);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            Snackbar.Add("Fraud flag resolved.", Severity.Success);
+            await _fraudFlagsTable.ReloadServerData();
+            await LoadOpenFraudFlagCountAsync();
+        }
+    }
+
+    private async Task ConnectFraudAlertsAsync()
+    {
+        _fraudAlertHubConnection = new HubConnectionBuilder()
+            .WithUrl($"{ApiConfig.BaseAddress}hubs/fraud-alerts", options =>
+            {
+                options.AccessTokenProvider = () => TokenStore.GetAccessTokenAsync();
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        _fraudAlertHubConnection.On<FraudFlagRaisedNotification>("FraudFlagRaised", notification =>
+        {
+            Snackbar.Add($"New fraud flag raised: {notification.FlagType} ({notification.Severity}).", Severity.Warning);
+            InvokeAsync(async () =>
+            {
+                await _fraudFlagsTable.ReloadServerData();
+                await LoadOpenFraudFlagCountAsync();
+                StateHasChanged();
+            });
+        });
+
+        try
+        {
+            await _fraudAlertHubConnection.StartAsync();
+        }
+        catch
+        {
+            // The live feed is a nice-to-have on top of the manually/periodically
+            // refreshed table - a failed connection just means new flags wait for the
+            // next manual page load instead of appearing immediately.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_fraudAlertHubConnection is not null)
+            await _fraudAlertHubConnection.DisposeAsync();
+    }
 }

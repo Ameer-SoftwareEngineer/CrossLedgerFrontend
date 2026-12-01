@@ -155,7 +155,9 @@ else
                     <MudSelect T="Guid" @bind-Value="_topUpSourceWalletId" Label="Select Transfer Type">
                         @foreach (var wallet in _wallets)
                         {
-                            <MudSelectItem T="Guid" Value="@wallet.WalletId">@wallet.Currency (@SupportedCurrencies.Format(wallet.Balance, wallet.Currency) available)</MudSelectItem>
+                            <MudSelectItem T="Guid" Value="@wallet.WalletId" Disabled="@(wallet.Status == "Frozen")">
+                                @wallet.Currency (@SupportedCurrencies.Format(wallet.Balance, wallet.Currency) available)@(wallet.Status == "Frozen" ? " - Frozen" : "")
+                            </MudSelectItem>
                         }
                     </MudSelect>
                     <MudNumericField T="decimal" @bind-Value="_topUpAmount" Label="Top Up Amount" Min="0.01m" Class="mt-4" />
@@ -330,7 +332,7 @@ else
         {
             _wallets = walletsResult.Value!.Where(w => _card is not null && w.Currency == _card.Currency).OrderBy(w => w.Currency).ToList();
             if (_wallets.Count > 0)
-                _topUpSourceWalletId = _wallets[0].WalletId;
+                _topUpSourceWalletId = (_wallets.FirstOrDefault(w => w.Status != "Frozen") ?? _wallets[0]).WalletId;
         }
     }
 
