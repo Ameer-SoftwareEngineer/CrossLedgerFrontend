@@ -16,6 +16,75 @@ body {
     background-attachment: fixed;
 }
 
+/* ---- App-wide dark mode. MudBlazor's own components (tables, cards,
+   fields, buttons, menus) re-theme automatically from CrossLedgerTheme's
+   PaletteDark via MudThemeProvider's IsDarkMode - this shell just needs to
+   (a) paint over body's light canvas, since that rule above can't be
+   reached by a class on a descendant, and (b) re-tint the handful of
+   plain CSS classes (appbar glass, pill sidebar, nav text) that assume a
+   light backdrop and aren't part of MudBlazor's own theming. ---- */
+.cl-app-shell {
+    min-height: 100vh;
+}
+
+.cl-app-shell-dark {
+    background-color: #0B1220;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 88% 82%, rgba(34, 211, 238, 0.12) 0%, transparent 42%);
+    background-size: 42px 42px, 42px 42px, 100% 100%, 100% 100%;
+}
+
+.cl-app-shell-dark .cl-appbar.mud-appbar {
+    background-color: rgba(11, 18, 32, 0.85) !important;
+    border-bottom-color: rgba(16, 185, 129, 0.2);
+}
+
+.cl-app-shell-dark .cl-brand {
+    color: #F1F5F9;
+}
+
+.cl-app-shell-dark .cl-user-chip {
+    color: #F1F5F9 !important;
+}
+
+.cl-app-shell-dark .cl-pill-sidebar {
+    background: rgba(17, 27, 46, 0.82);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.cl-app-shell-dark .cl-pill-nav + .cl-pill-nav,
+.cl-app-shell-dark .cl-pill-bottom {
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.cl-app-shell-dark .cl-pill-link .mud-nav-link,
+.cl-app-shell-dark .cl-pill-logout {
+    color: #CBD5E1 !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.cl-app-shell-dark .cl-pill-link .mud-nav-link:not(.active):not(.mud-nav-link-disabled):hover {
+    background-color: rgba(16, 185, 129, 0.12);
+}
+
+.cl-app-shell-dark .cl-pill-link .mud-nav-link.active:not(.mud-nav-link-disabled) {
+    background-color: rgba(16, 185, 129, 0.16);
+    color: #6EE7B7 !important;
+}
+
+.cl-app-shell-dark .cl-dash-subtitle {
+    color: #94A3B8 !important;
+}
+
+.cl-app-shell-dark .cl-pill-logout-icon {
+    background: rgba(255, 255, 255, 0.08);
+    color: #94A3B8 !important;
+}
+
+
 .cl-brand {
     font-weight: 800;
     letter-spacing: -0.03em;
@@ -36,23 +105,283 @@ body {
     flex-shrink: 0;
 }
 
-.cl-logo-badge-lg {
-    width: 60px;
-    height: 60px;
-    border-radius: 18px;
+@keyframes cl-fade-rise {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
-.cl-auth-logo {
+.cl-anim-fade-up {
+    position: relative;
+    z-index: 1;
+    animation: cl-fade-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Re-plays on every mount, so swapping LoginStep/RegisterStep branches (a
+   fresh DOM node each time) gives each step its own quiet entrance instead of
+   popping in. */
+.cl-step-enter {
+    animation: cl-fade-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---- Auth split-screen layout (login/register/forgot-reset password/pending):
+   a plain form column on the left, and a dark animated brand panel on the right
+   with slow-flowing wave layers and a gently floating card visual. The right
+   panel is part of AuthLayout itself (shared across every auth page), not
+   per-page markup. ---- */
+.cl-auth-split {
+    min-height: 100vh;
+    display: flex;
+}
+
+.cl-auth-split-left {
+    position: relative;
+    flex: 1 1 54%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    max-height: 100vh;
+    overflow-y: auto;
+    padding: 2.5rem 1.5rem;
+    background-color: #F4F7F6;
+    transition: background-color 220ms ease;
+}
+
+/* ---- Light/dark toggle, top-right of the form column. A genuinely
+   functional theme switch (not decorative) - MudThemeProvider's own
+   IsDarkMode drives every Mud-rendered control (fields, buttons), and the
+   cl-auth-split-dark class below re-tints the handful of plain CSS classes
+   the page itself owns. Scoped to the auth pages only - the rest of the app
+   has no dark mode. ---- */
+.cl-theme-toggle {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    z-index: 2;
+    display: flex;
+    gap: 2px;
+    background: rgba(15, 23, 42, 0.05);
+    border-radius: 999px;
+    padding: 3px;
+}
+
+.cl-theme-toggle-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: #94A3B8;
+    cursor: pointer;
+    transition: background-color 180ms ease, color 180ms ease;
+}
+
+.cl-theme-toggle-btn:hover {
+    color: #0F172A;
+}
+
+.cl-theme-toggle-active {
+    background: linear-gradient(135deg, #34D399, #10B981);
+    color: #06110C !important;
+    box-shadow: 0 2px 8px -2px rgba(16, 185, 129, 0.6);
+}
+
+.cl-auth-split-dark .cl-auth-split-left {
+    background-color: #0B1220;
+}
+
+.cl-auth-split-dark .cl-auth-heading,
+.cl-auth-split-dark .cl-brand {
+    color: #F1F5F9 !important;
+}
+
+.cl-auth-split-dark .cl-auth-eyebrow {
+    color: #34D399;
+}
+
+.cl-auth-split-dark .cl-dash-subtitle {
+    color: #94A3B8 !important;
+}
+
+.cl-auth-split-dark .cl-theme-toggle {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.cl-auth-split-dark .cl-theme-toggle-btn {
+    color: #64748B;
+}
+
+.cl-auth-split-dark .cl-theme-toggle-btn:hover {
+    color: #F1F5F9;
+}
+
+.cl-auth-code-box {
+    background: rgba(15, 23, 42, 0.03);
+}
+
+.cl-auth-split-dark .cl-auth-code-box {
+    background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.cl-auth-form-col {
+    width: 100%;
+    max-width: 420px;
+    margin: auto 0;
+    padding: 1rem 0;
+}
+
+.cl-auth-form-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 2.5rem;
+}
+
+.cl-auth-eyebrow {
+    display: block;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-weight: 700;
+    color: #10B981;
+    margin-bottom: 0.4rem;
+}
+
+.cl-auth-heading {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.cl-auth-submit {
+    border-radius: 999px !important;
+    height: 48px;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.cl-auth-split-right {
+    flex: 1 1 46%;
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    margin-top: 3rem;
+    justify-content: center;
+    overflow: hidden;
+    padding: 3rem 2.5rem;
+    background: radial-gradient(circle at 20% 15%, rgba(34, 211, 238, 0.18) 0%, transparent 45%),
+                linear-gradient(165deg, #0B1220 0%, #0F172A 55%, #0E3B45 120%);
 }
 
-.cl-auth-card {
-    border: 1px solid rgba(15, 23, 42, 0.06);
-    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.02), 0 24px 48px -20px rgba(16, 185, 129, 0.18) !important;
+.cl-auth-wave {
+    position: absolute;
+    left: 0;
+    right: 0;
+    width: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    line-height: 0;
+}
+
+.cl-auth-wave svg {
+    display: block;
+    width: 200%;
+    height: 100%;
+}
+
+.cl-auth-wave-1 { bottom: -10px; height: 180px; }
+.cl-auth-wave-2 { bottom: -30px; height: 210px; }
+.cl-auth-wave-3 { bottom: -50px; height: 260px; }
+
+.cl-auth-wave-1 svg { animation: cl-wave-scroll-left 32s linear infinite; }
+.cl-auth-wave-2 svg { animation: cl-wave-scroll-right 44s linear infinite; }
+.cl-auth-wave-3 svg { animation: cl-wave-scroll-left 60s linear infinite; }
+
+@keyframes cl-wave-scroll-left {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
+@keyframes cl-wave-scroll-right {
+    from { transform: translateX(-50%); }
+    to { transform: translateX(0); }
+}
+
+.cl-auth-card-stage {
+    position: relative;
+    z-index: 1;
+    height: 230px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2.5rem;
+}
+
+.cl-auth-card-float {
+    animation: cl-card-float 7s ease-in-out infinite;
+}
+
+@keyframes cl-card-float {
+    0%, 100% { transform: rotate(-9deg) translateY(0); }
+    50% { transform: rotate(-6deg) translateY(-16px); }
+}
+
+.cl-auth-card-visual {
+    max-width: 300px;
+    box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35), 0 30px 60px -16px rgba(0, 0, 0, 0.55);
+}
+
+.cl-auth-right-content {
+    position: relative;
+    z-index: 1;
+    max-width: 440px;
+    text-align: center;
+}
+
+.cl-auth-right-headline {
+    color: #F8FAFC;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin-bottom: 0.9rem;
+}
+
+.cl-auth-right-subtext {
+    color: rgba(226, 232, 240, 0.72);
+    margin-bottom: 2rem;
+}
+
+.cl-auth-feature-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.cl-auth-feature {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    color: rgba(226, 232, 240, 0.82);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.cl-auth-feature-icon {
+    color: #34D399;
+}
+
+@media (max-width: 960px) {
+    .cl-auth-split-right { display: none; }
+    .cl-auth-split-left { flex: 1 1 100%; max-height: none; overflow-y: visible; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cl-anim-fade-up, .cl-step-enter, .cl-auth-card-float, .cl-auth-wave-1 svg, .cl-auth-wave-2 svg, .cl-auth-wave-3 svg {
+        animation: none !important;
+    }
 }
 
 /* ---- Login 2FA method choice cards ---- */
@@ -75,7 +404,7 @@ body {
     font-size: 2rem;
 }
 
-.cl-auth-card code {
+.cl-auth-form-col code {
     color: #34D399;
     background: transparent;
 }
@@ -146,10 +475,10 @@ body {
     color: #0F172A !important;
 }
 
-/* ---- Sidebar: a floating dark-glass capsule, not a flush full-height panel -
-   the drawer itself is transparent/borderless; cl-pill-sidebar is the actual
-   visible shape, inset from the viewport edges so the top AND bottom corners
-   read as rounded caps. ---- */
+/* ---- Sidebar: a floating frosted-glass panel (full text labels, a profile
+   card, a MENU section label), not a flush full-height panel - the drawer
+   itself is transparent/borderless; cl-pill-sidebar is the actual visible
+   shape, inset from the viewport edges so every corner reads as rounded. ---- */
 .cl-pill-drawer.mud-drawer {
     background: transparent !important;
     border: none !important;
@@ -158,114 +487,198 @@ body {
 
 .cl-pill-sidebar {
     position: fixed;
-    top: 16px;
+    top: var(--mud-appbar-height);
     bottom: 16px;
     left: 16px;
-    width: 76px;
-    border-radius: 38px;
-    background: linear-gradient(180deg, #16213A 0%, #0B1220 100%);
+    width: 240px;
+    border-radius: 28px;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.6);
     box-shadow:
-        0 0 0 1px rgba(16, 185, 129, 0.25),
-        0 24px 48px -16px rgba(0, 0, 0, 0.5),
-        0 0 40px -8px rgba(16, 185, 129, 0.35);
+        0 0 0 1px rgba(15, 23, 42, 0.04),
+        0 24px 48px -20px rgba(15, 23, 42, 0.25),
+        0 0 32px -12px rgba(16, 185, 129, 0.25);
     display: flex;
     flex-direction: column;
-    align-items: center;
-    padding: 18px 0;
-    gap: 6px;
+    padding: 16px 14px;
+    gap: 4px;
     z-index: 1200;
+    overflow-y: auto;
+    transition: transform 220ms ease, opacity 180ms ease;
 }
 
-.cl-pill-logo {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #06110C;
-    background: linear-gradient(135deg, #34D399 0%, #10B981 55%, #22D3EE 100%);
-    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.4), 0 8px 20px -4px rgba(16, 185, 129, 0.65);
-    margin-bottom: 8px;
-    flex-shrink: 0;
+/* MudDrawer's own open/closed mechanism never reaches this panel - it's
+   position:fixed specifically to float free of the drawer's box (for the
+   rounded, inset-from-the-edges look), which also means it escapes whatever
+   hide/show MudDrawer does to its own box. Driven directly off the same
+   _drawerOpen bool instead. */
+.cl-pill-sidebar-hidden {
+    transform: translateX(-130%);
+    opacity: 0;
+    pointer-events: none;
 }
 
-.cl-pill-avatar.mud-avatar {
-    width: 44px !important;
-    height: 44px !important;
-    background: linear-gradient(135deg, #475569, #1E293B) !important;
-    color: #E2E8F0 !important;
-    border: 2px solid rgba(255, 255, 255, 0.08);
-    margin-bottom: 10px;
-    cursor: pointer;
-}
-
-.cl-pill-divider.mud-divider {
-    width: 32px;
-    margin: 4px 0 10px !important;
-    border-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-.cl-pill-nav, .cl-pill-bottom {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
+@media (prefers-reduced-motion: reduce) {
+    .cl-pill-sidebar {
+        transition: none;
+    }
 }
 
 .cl-pill-spacer {
     flex: 1;
+    min-height: 8px;
 }
 
-/* ---- Icon-only nav tiles - MudNavLink with no label, each wrapped in a
-   MudTooltip for discoverability. Reuses the same active/hover language the
-   old full-width drawer links used, just reshaped into a centered tile. ---- */
-.cl-pill-link.mud-nav-link {
+/* ---- "Statement rail" nav - CrossLedger's own take on a sidebar: a
+   hairline rule under every row like ruled ledger paper, and an icon chip
+   that's ALWAYS a solid brand gradient (not just on hover/active) so the
+   rail reads as colourful and deliberate even before you touch it. The
+   active route gets a solid left accent bar and a tinted row, instead of a
+   subtle glow nobody notices. ---- */
+.cl-pill-nav {
+    display: flex;
+    flex-direction: column;
+}
+
+.cl-pill-nav .mud-nav-item {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.cl-pill-bottom {
+    border-top: 1px solid rgba(15, 23, 42, 0.1);
+    margin-top: 6px;
+    padding-top: 10px;
+}
+
+.cl-pill-nav + .cl-pill-nav {
+    border-top: 1px solid rgba(15, 23, 42, 0.1);
+    margin-top: 8px;
+    padding-top: 10px;
+}
+
+/* MudNavLink puts the consumer's Class (cl-pill-link/cl-pill-link-accent) on
+   its OUTER wrapper div, while "mud-nav-link"/"active" live on an INNER <a>
+   - never the same element - so every rule below is a descendant selector,
+   not a compound one. */
+.cl-pill-link .mud-nav-link {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 46px;
+    border-radius: 0;
+    border-left: 3px solid transparent;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    margin: 0 !important;
+    padding: 0 10px !important;
+    color: #334155 !important;
+    font-weight: 600;
+    font-size: 0.85rem;
+    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.cl-pill-nav .mud-nav-item:last-child .mud-nav-link,
+.cl-pill-bottom .cl-pill-logout {
+    border-bottom: none;
+}
+
+.cl-pill-link .mud-nav-link .mud-nav-link-icon {
+    margin: 0 !important;
+    box-sizing: border-box;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    padding: 6px;
+    overflow: hidden;
+    border-radius: 9px;
     display: flex !important;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
-    border-radius: 14px;
-    margin: 0 !important;
-    padding: 0 !important;
-    color: #94A3B8 !important;
-    transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
-}
-
-.cl-pill-link.mud-nav-link .mud-nav-link-icon {
-    margin: 0 !important;
-    color: inherit !important;
-}
-
-.cl-pill-link.mud-nav-link:not(.active):not(.mud-nav-link-disabled):hover {
-    background-color: rgba(255, 255, 255, 0.08);
-    color: #E2E8F0 !important;
-}
-
-.cl-pill-link.mud-nav-link.active:not(.mud-nav-link-disabled) {
-    background: linear-gradient(135deg, #10B981 0%, #0EA5B5 100%) !important;
+    background: linear-gradient(135deg, #34D399 0%, #10B981 55%, #0E7490 100%);
     color: #06110C !important;
-    box-shadow: 0 0 22px -2px rgba(16, 185, 129, 0.65);
+    box-shadow: 0 4px 10px -5px rgba(16, 185, 129, 0.7);
+    transition: transform 180ms ease, box-shadow 180ms ease;
 }
 
-.cl-pill-link-accent.mud-nav-link:not(.active) {
-    color: #34D399 !important;
+.cl-pill-link-accent .mud-nav-link .mud-nav-link-icon {
+    background: linear-gradient(135deg, #22D3EE 0%, #0E7490 55%, #0F172A 100%);
+    box-shadow: 0 4px 10px -5px rgba(14, 116, 144, 0.7);
 }
 
-/* The bottom "Log out" tile is a plain MudIconButton, not a MudNavLink - same
-   tile sizing/hover so it reads as part of the same row. */
-.cl-pill-bottom .mud-icon-button.cl-pill-link {
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
-    color: #94A3B8 !important;
+.cl-pill-link .mud-nav-link .mud-nav-link-text {
+    margin: 0 !important;
+    flex: 1;
 }
 
-.cl-pill-bottom .mud-icon-button.cl-pill-link:hover {
-    background-color: rgba(255, 255, 255, 0.08);
-    color: #E2E8F0 !important;
+.cl-pill-link .mud-nav-link:not(.active):not(.mud-nav-link-disabled):hover {
+    background-color: rgba(16, 185, 129, 0.06);
+}
+
+.cl-pill-link .mud-nav-link:not(.active):not(.mud-nav-link-disabled):hover .mud-nav-link-icon {
+    transform: scale(1.08) rotate(-4deg);
+}
+
+.cl-pill-link .mud-nav-link.active:not(.mud-nav-link-disabled) {
+    background-color: rgba(16, 185, 129, 0.1);
+    border-left-color: #10B981;
+    color: #065F46 !important;
+    font-weight: 800;
+}
+
+.cl-pill-link .mud-nav-link.active:not(.mud-nav-link-disabled) .mud-nav-link-icon {
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18), 0 6px 14px -4px rgba(16, 185, 129, 0.75);
+}
+
+/* "Log out" is a plain clickable row, not a MudNavLink (no href) - same
+   shape/rhythm as the nav links (chip, hairline rule) so it reads as part
+   of the same list, just styled neutral/red instead of brand-green since
+   it's a session action, not a destination. */
+.cl-pill-logout {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 46px;
+    border-left: 3px solid transparent;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    padding: 0 10px;
+    color: #334155;
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background-color 180ms ease, color 180ms ease;
+}
+
+.cl-pill-logout-icon {
+    margin: 0 !important;
+    box-sizing: border-box;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    padding: 6px;
+    overflow: hidden;
+    border-radius: 9px;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.06);
+    color: #64748B !important;
+    transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.cl-pill-logout:hover {
+    background-color: rgba(239, 68, 68, 0.07);
+    border-left-color: #DC2626;
+    color: #B91C1C !important;
+}
+
+.cl-pill-logout:hover .cl-pill-logout-icon {
+    background: linear-gradient(135deg, #F87171 0%, #DC2626 100%);
+    color: #FFF1F1 !important;
+    transform: scale(1.08) rotate(4deg);
 }
 
 /* ---- Cards: a soft shadow with a whisper of brand colour instead of a flat

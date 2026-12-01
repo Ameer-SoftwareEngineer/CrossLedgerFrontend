@@ -1,24 +1,34 @@
 @page "/login"
+@layout AuthLayout
 @inject AuthApiClient AuthApiClient
 @inject NavigationManager Navigation
 
 <PageTitle>Log in - CrossLedger</PageTitle>
 
-<div class="cl-auth-logo">
-    <div class="cl-logo-badge cl-logo-badge-lg">
-        <CrossLedgerMark Size="30" />
+<div class="cl-auth-form-col">
+    <div class="cl-auth-form-logo cl-anim-fade-up">
+        <div class="cl-logo-badge">
+            <CrossLedgerMark Size="20" />
+        </div>
+        <MudText Typo="Typo.subtitle1" Class="cl-brand">CrossLedger</MudText>
     </div>
-    <MudText Typo="Typo.h5" Class="cl-brand">CrossLedger</MudText>
-</div>
 
-<MudPaper Class="pa-8 mx-auto mt-4 cl-auth-card" Style="max-width: 440px;" Elevation="0">
+    <div class="cl-anim-fade-up" style="animation-delay: 90ms;">
     @if (_step == LoginStep.Credentials)
     {
-        <MudText Typo="Typo.h5" GutterBottom="true">Log in</MudText>
+        <div class="cl-step-enter">
+        <span class="cl-auth-eyebrow">Welcome back</span>
+        <MudText Typo="Typo.h4" Class="cl-auth-heading" GutterBottom="true">Log in to your account</MudText>
+        <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-6">Enter your details to access your wallets.</MudText>
 
         <MudForm @ref="_credentialsForm" Model="_credentialsModel">
-            <MudTextField @bind-Value="_credentialsModel.Email" Label="Email" InputType="InputType.Email" Required="true" />
-            <MudTextField @bind-Value="_credentialsModel.Password" Label="Password" InputType="InputType.Password" Required="true" Class="mt-4" />
+            <MudTextField @bind-Value="_credentialsModel.Email" Label="Email" InputType="InputType.Email" Required="true"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.MailOutline" />
+            <MudTextField @bind-Value="_credentialsModel.Password" Label="Password"
+                          InputType="@(_showPassword ? InputType.Text : InputType.Password)" Required="true" Class="mt-4"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                          OnAdornmentClick="@(() => _showPassword = !_showPassword)" />
 
             <div class="d-flex align-center justify-space-between mt-3">
                 <MudCheckBox T="bool" @bind-Value="_rememberMe" Label="Remember me" Dense="true" />
@@ -30,7 +40,7 @@
                 <MudAlert Severity="@(_isInfoMessage ? Severity.Info : Severity.Error)" Class="mt-4">@_error</MudAlert>
             }
 
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
                        OnClick="SubmitCredentialsAsync" Disabled="_isSubmitting">
                 @(_isSubmitting ? "Logging in..." : "Log in")
             </MudButton>
@@ -39,9 +49,11 @@
         <MudText Typo="Typo.body2" Class="mt-4">
             Don't have an account? <MudLink Href="/register">Register</MudLink>
         </MudText>
+        </div>
     }
     else if (_step == LoginStep.ChooseMethod)
     {
+        <div class="cl-step-enter">
         <div class="d-flex align-center mb-2">
             <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Edge="Edge.Start" OnClick="@(() => GoBackTo(LoginStep.Credentials))" Class="mr-1" />
             <MudText Typo="Typo.h5">Verify it's you</MudText>
@@ -77,9 +89,11 @@
         {
             <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
         }
+        </div>
     }
     else if (_step == LoginStep.TotpSetup)
     {
+        <div class="cl-step-enter">
         <MudText Typo="Typo.h5" GutterBottom="true">Set up your authenticator</MudText>
         <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">
             Scan the QR code with Google Authenticator, Authy, or a similar app - or enter the key by hand if you can't scan -
@@ -90,7 +104,7 @@
             <img src="@_totpQrDataUri" alt="Authenticator QR code" class="cl-totp-qr" />
         </div>
 
-        <MudPaper Class="pa-4 mt-3" Elevation="0" Style="background: rgba(255,255,255,0.03);">
+        <MudPaper Class="pa-4 mt-3 cl-auth-code-box" Elevation="0">
             <MudText Typo="Typo.caption" Class="cl-dash-subtitle">Can't scan? Enter this key manually</MudText>
             <MudText Typo="Typo.body1" Style="font-family: monospace; word-break: break-all;">@_totpSecret</MudText>
         </MudPaper>
@@ -102,16 +116,18 @@
             <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
         }
 
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
                    OnClick="SubmitTotpSetupAsync" Disabled="_isSubmitting">
             @(_isSubmitting ? "Verifying..." : "Verify and finish setup")
         </MudButton>
         <MudButton Variant="Variant.Text" FullWidth="true" Class="mt-2" OnClick="@(() => GoBackTo(LoginStep.ChooseMethod))">
             Choose a different method
         </MudButton>
+        </div>
     }
     else if (_step == LoginStep.TotpCode)
     {
+        <div class="cl-step-enter">
         <div class="d-flex align-center mb-2">
             <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Edge="Edge.Start" OnClick="@(() => GoBackTo(LoginStep.ChooseMethod))" Class="mr-1" />
             <MudText Typo="Typo.h5">Enter your code</MudText>
@@ -126,13 +142,15 @@
             <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
         }
 
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
                    OnClick="@(() => SubmitCodeAsync("Totp"))" Disabled="_isSubmitting">
             @(_isSubmitting ? "Verifying..." : "Verify")
         </MudButton>
+        </div>
     }
     else if (_step == LoginStep.SmsCode)
     {
+        <div class="cl-step-enter">
         <div class="d-flex align-center mb-2">
             <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Edge="Edge.Start" OnClick="@(() => GoBackTo(LoginStep.ChooseMethod))" Class="mr-1" />
             <MudText Typo="Typo.h5">Enter your code</MudText>
@@ -149,22 +167,24 @@
             <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
         }
 
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
                    OnClick="@(() => SubmitCodeAsync("Sms"))" Disabled="_isSubmitting">
             @(_isSubmitting ? "Verifying..." : "Verify")
         </MudButton>
         <MudButton Variant="Variant.Text" FullWidth="true" Class="mt-2" OnClick="ResendSmsAsync" Disabled="_isSubmitting">
             Resend code
         </MudButton>
+        </div>
     }
     else if (_step == LoginStep.RecoveryCodes)
     {
+        <div class="cl-step-enter">
         <MudText Typo="Typo.h5" GutterBottom="true">Save your recovery codes</MudText>
         <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">
             Each code lets you sign in once if you lose access to your authenticator. Store them somewhere safe - they won't be shown again.
         </MudText>
 
-        <MudPaper Class="pa-4" Elevation="0" Style="background: rgba(255,255,255,0.03);">
+        <MudPaper Class="pa-4 cl-auth-code-box" Elevation="0">
             <MudGrid>
                 @foreach (var recoveryCode in _recoveryCodes)
                 {
@@ -173,11 +193,13 @@
             </MudGrid>
         </MudPaper>
 
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6" OnClick="FinishAsync">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit" OnClick="FinishAsync">
             I've saved these - continue
         </MudButton>
+        </div>
     }
-</MudPaper>
+    </div>
+</div>
 
 @code {
     private enum LoginStep { Credentials, ChooseMethod, TotpSetup, TotpCode, SmsCode, RecoveryCodes }
@@ -190,6 +212,7 @@
     private MudForm _credentialsForm = null!;
     private readonly CredentialsModel _credentialsModel = new();
     private bool _rememberMe;
+    private bool _showPassword;
 
     private string? _challengeToken;
     private bool _requiresSetup;

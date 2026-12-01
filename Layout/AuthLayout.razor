@@ -1,0 +1,100 @@
+@inherits LayoutComponentBase
+@using Blazored.LocalStorage
+@inject ILocalStorageService LocalStorage
+
+<MudThemeProvider Theme="CrossLedgerTheme.Default" @bind-IsDarkMode="_isDarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div class="cl-auth-split @(_isDarkMode ? "cl-auth-split-dark" : "")">
+    <div class="cl-auth-split-left">
+        <div class="cl-theme-toggle">
+            <button type="button" class="cl-theme-toggle-btn @(!_isDarkMode ? "cl-theme-toggle-active" : "")"
+                    @onclick="@(() => SetDarkModeAsync(false))" aria-label="Light theme" title="Light theme">
+                <MudIcon Icon="@Icons.Material.Filled.WbSunny" Size="Size.Small" />
+            </button>
+            <button type="button" class="cl-theme-toggle-btn @(_isDarkMode ? "cl-theme-toggle-active" : "")"
+                    @onclick="@(() => SetDarkModeAsync(true))" aria-label="Dark theme" title="Dark theme">
+                <MudIcon Icon="@Icons.Material.Filled.DarkMode" Size="Size.Small" />
+            </button>
+        </div>
+        @Body
+    </div>
+
+    <div class="cl-auth-split-right">
+        <div class="cl-auth-wave cl-auth-wave-1">
+            <svg viewBox="0 0 960 220" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                <path fill="rgba(34,211,238,0.22)" d="M0,110 C30,80 90,80 120,110 C150,140 210,140 240,110 C270,80 330,80 360,110 C390,140 450,140 480,110 C510,80 570,80 600,110 C630,140 690,140 720,110 C750,80 810,80 840,110 C870,140 930,140 960,110 L960,220 L0,220 Z" />
+            </svg>
+        </div>
+        <div class="cl-auth-wave cl-auth-wave-2">
+            <svg viewBox="0 0 960 220" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                <path fill="rgba(16,185,129,0.20)" d="M0,130 C30,160 90,160 120,130 C150,100 210,100 240,130 C270,160 330,160 360,130 C390,100 450,100 480,130 C510,160 570,160 600,130 C630,100 690,100 720,130 C750,160 810,160 840,130 C870,100 930,100 960,130 L960,220 L0,220 Z" />
+            </svg>
+        </div>
+        <div class="cl-auth-wave cl-auth-wave-3">
+            <svg viewBox="0 0 960 220" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                <path fill="rgba(14,116,144,0.55)" d="M0,150 C30,125 90,125 120,150 C150,175 210,175 240,150 C270,125 330,125 360,150 C390,175 450,175 480,150 C510,125 570,125 600,150 C630,175 690,175 720,150 C750,125 810,125 840,150 C870,175 930,175 960,150 L960,220 L0,220 Z" />
+            </svg>
+        </div>
+
+        <div class="cl-auth-right-content">
+            <div class="cl-auth-card-stage">
+                <div class="cl-auth-card-float">
+                    <div class="cl-card-visual cl-auth-card-visual">
+                        <div class="cl-card-visual-chip"></div>
+                        <div class="cl-card-visual-number">•••• •••• •••• 4471</div>
+                        <div class="cl-card-visual-footer">
+                            <div>
+                                <MudText Typo="Typo.caption" Style="opacity:.75;">Card holder</MudText>
+                                <MudText Typo="Typo.body2" Style="font-weight:600;">YOUR NAME</MudText>
+                            </div>
+                            <MudText Typo="Typo.h6" Style="font-weight:800; letter-spacing: -0.02em;">CrossLedger</MudText>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <MudText Typo="Typo.h4" Class="cl-auth-right-headline">
+                Multi-currency wallets.<br />Secured by design.
+            </MudText>
+            <MudText Typo="Typo.body1" Class="cl-auth-right-subtext">
+                One account for every currency you move - wallets, cards and payouts, all behind mandatory two-factor
+                sign-in.
+            </MudText>
+
+            <div class="cl-auth-feature-row">
+                <div class="cl-auth-feature">
+                    <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Class="cl-auth-feature-icon" />
+                    <span>Multi-currency wallets</span>
+                </div>
+                <div class="cl-auth-feature">
+                    <MudIcon Icon="@Icons.Material.Filled.Public" Class="cl-auth-feature-icon" />
+                    <span>Global transfers &amp; payouts</span>
+                </div>
+                <div class="cl-auth-feature">
+                    <MudIcon Icon="@Icons.Material.Filled.Security" Class="cl-auth-feature-icon" />
+                    <span>Mandatory 2FA on every login</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private const string DarkModeKey = "cl_dark_mode";
+
+    private bool _isDarkMode;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isDarkMode = await LocalStorage.GetItemAsync<bool>(DarkModeKey);
+    }
+
+    private async Task SetDarkModeAsync(bool darkMode)
+    {
+        _isDarkMode = darkMode;
+        await LocalStorage.SetItemAsync(DarkModeKey, darkMode);
+    }
+}

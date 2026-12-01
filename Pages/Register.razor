@@ -1,18 +1,20 @@
 @page "/register"
+@layout AuthLayout
 @inject AuthApiClient AuthApiClient
 @inject NavigationManager Navigation
 
 <PageTitle>Register - CrossLedger</PageTitle>
 
-<div class="cl-auth-logo">
-    <div class="cl-logo-badge cl-logo-badge-lg">
-        <CrossLedgerMark Size="30" />
+<div class="cl-auth-form-col" style="max-width: 560px;">
+    <div class="cl-auth-form-logo cl-anim-fade-up">
+        <div class="cl-logo-badge">
+            <CrossLedgerMark Size="20" />
+        </div>
+        <MudText Typo="Typo.subtitle1" Class="cl-brand">CrossLedger</MudText>
     </div>
-    <MudText Typo="Typo.h5" Class="cl-brand">CrossLedger</MudText>
-</div>
 
-<MudPaper Class="pa-8 mx-auto mt-4 cl-auth-card" Style="max-width: 640px;" Elevation="0">
-    <MudText Typo="Typo.h5" GutterBottom="true">@(_step == RegisterStep.Account ? "Sign up" : "Verify your address")</MudText>
+    <div class="cl-anim-fade-up" style="animation-delay: 90ms;">
+    <MudText Typo="Typo.h4" Class="cl-auth-heading" GutterBottom="true">@(_step == RegisterStep.Account ? "Create your account" : "Verify your address")</MudText>
 
     <div class="cl-step-indicator">
         <div class="cl-step-bar cl-step-bar-active"></div>
@@ -21,6 +23,7 @@
 
     @if (_step == RegisterStep.Account)
     {
+        <div class="cl-step-enter">
         <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">Open your account today. Tell us who's managing it.</MudText>
 
         <MudForm @ref="_accountForm" Model="_model">
@@ -64,7 +67,7 @@
                 <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
             }
 
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6" OnClick="ContinueToAddressAsync">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit" OnClick="ContinueToAddressAsync">
                 Continue
             </MudButton>
         </MudForm>
@@ -72,9 +75,11 @@
         <MudText Typo="Typo.body2" Class="mt-4">
             Already have an account? <MudLink Href="/login">Sign In</MudLink>
         </MudText>
+        </div>
     }
     else
     {
+        <div class="cl-step-enter">
         <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">
             A few more details for identity verification - your account can't sign in until an admin reviews and approves it.
         </MudText>
@@ -133,7 +138,7 @@
                 <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
             }
 
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
                        OnClick="SubmitAsync" Disabled="_isSubmitting">
                 @(_isSubmitting ? "Submitting..." : "Register")
             </MudButton>
@@ -141,8 +146,10 @@
                 Back
             </MudButton>
         </MudForm>
+        </div>
     }
-</MudPaper>
+    </div>
+</div>
 
 @code {
     private enum RegisterStep { Account, Address }
