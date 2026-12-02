@@ -25,6 +25,14 @@ jobs:
       - name: Restore
         run: dotnet restore CrossLedgerFrontend.csproj
 
+      - name: Check for vulnerable NuGet packages
+        run: |
+          dotnet list CrossLedgerFrontend.csproj package --vulnerable --include-transitive 2>&1 | tee vulnerable-packages.txt
+          if grep -q "has the following vulnerable packages" vulnerable-packages.txt; then
+            echo "::error::Vulnerable NuGet packages detected - see the log above."
+            exit 1
+          fi
+
       - name: Build
         run: dotnet build CrossLedgerFrontend.csproj --no-restore --configuration Release
 
