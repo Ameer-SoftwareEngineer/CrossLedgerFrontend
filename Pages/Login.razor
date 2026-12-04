@@ -146,6 +146,9 @@
                    OnClick="@(() => SubmitCodeAsync("Totp"))" Disabled="_isSubmitting">
             @(_isSubmitting ? "Verifying..." : "Verify")
         </MudButton>
+        <MudButton Variant="Variant.Text" FullWidth="true" Class="mt-2" OnClick="@(() => GoBackTo(LoginStep.RecoveryCodeEntry))">
+            Lost your device? Use a recovery code
+        </MudButton>
         </div>
     }
     else if (_step == LoginStep.SmsCode)
@@ -173,6 +176,33 @@
         </MudButton>
         <MudButton Variant="Variant.Text" FullWidth="true" Class="mt-2" OnClick="ResendSmsAsync" Disabled="_isSubmitting">
             Resend code
+        </MudButton>
+        <MudButton Variant="Variant.Text" FullWidth="true" Class="mt-2" OnClick="@(() => GoBackTo(LoginStep.RecoveryCodeEntry))">
+            Lost your device? Use a recovery code
+        </MudButton>
+        </div>
+    }
+    else if (_step == LoginStep.RecoveryCodeEntry)
+    {
+        <div class="cl-step-enter">
+        <div class="d-flex align-center mb-2">
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Edge="Edge.Start" OnClick="@(() => GoBackTo(LoginStep.ChooseMethod))" Class="mr-1" />
+            <MudText Typo="Typo.h5">Use a recovery code</MudText>
+        </div>
+        <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">
+            Enter one of the recovery codes you saved when you set up two-factor authentication. Each code works only once.
+        </MudText>
+
+        <MudTextField @bind-Value="_code" Label="Recovery code" Immediate="true" AutoFocus="true" />
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+        }
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
+                   OnClick="@(() => SubmitCodeAsync("RecoveryCode"))" Disabled="_isSubmitting">
+            @(_isSubmitting ? "Verifying..." : "Verify")
         </MudButton>
         </div>
     }
@@ -202,7 +232,7 @@
 </div>
 
 @code {
-    private enum LoginStep { Credentials, ChooseMethod, TotpSetup, TotpCode, SmsCode, RecoveryCodes }
+    private enum LoginStep { Credentials, ChooseMethod, TotpSetup, TotpCode, SmsCode, RecoveryCodeEntry, RecoveryCodes }
 
     [SupplyParameterFromQuery]
     public string? ReturnUrl { get; set; }
