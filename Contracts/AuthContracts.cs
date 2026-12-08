@@ -31,8 +31,16 @@ public sealed record LoginChallengeResponse(
 
 public sealed record SendLoginSmsCodeRequest(string ChallengeToken);
 
-/// <summary>Method is "Totp", "Sms" or "TrustedDevice".</summary>
-public sealed record VerifyTwoFactorLoginRequest(string ChallengeToken, string Method, string Code, bool RememberDevice = false);
+/// <summary>Method is "Totp", "Sms", "RecoveryCode", "TrustedDevice" or "WebAuthn". Code
+/// is unused for the WebAuthn method - WebAuthnCeremonyToken/WebAuthnAssertionResponseJson
+/// carry that ceremony's state instead.</summary>
+public sealed record VerifyTwoFactorLoginRequest(
+    string ChallengeToken,
+    string Method,
+    string Code,
+    bool RememberDevice = false,
+    string? WebAuthnCeremonyToken = null,
+    string? WebAuthnAssertionResponseJson = null);
 
 public sealed record TrustedDeviceResponse(
     Guid Id,

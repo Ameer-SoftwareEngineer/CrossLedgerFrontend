@@ -1,9 +1,22 @@
 @inject TwoFactorApiClient TwoFactorApiClient
+@inject WebAuthnApiClient WebAuthnApiClient
+@inject WebAuthnInterop WebAuthnInterop
 
 <MudDialog>
     <DialogContent>
-        <MudText Class="mb-4">This action needs a fresh code from your authenticator app.</MudText>
-        <MudTextField @bind-Value="_code" Label="6-digit code" MaxLength="6" Immediate="true" AutoFocus="true" />
+        @if (_hasWebAuthnCredential)
+        {
+            <MudText Class="mb-4">This action needs a fresh verification. Use your security key, or an authenticator code if you have one.</MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" Class="mb-4"
+                       OnClick="SubmitWebAuthnAsync" Disabled="_isSubmitting">
+                @(_isSubmitting ? "Waiting for your security key..." : "Use your security key")
+            </MudButton>
+        }
+        else
+        {
+            <MudText Class="mb-4">This action needs a fresh code from your authenticator app.</MudText>
+        }
+        <MudTextField @bind-Value="_code" Label="6-digit code" MaxLength="6" Immediate="true" AutoFocus="@(!_hasWebAuthnCredential)" />
         @if (_error is not null)
         {
             <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
@@ -27,6 +40,56 @@
     private string _code = string.Empty;
     private string? _error;
     private bool _isSubmitting;
+    private bool _hasWebAuthnCredential;
+
+    /// <summary>Admin accounts have no TOTP credential at all (WebAuthn-only), so this
+    /// dialog must offer a WebAuthn path too - otherwise every step-up-gated action
+    /// (e.g. disabling 2FA) would be an unreachable dead end for them. Additive: an
+    /// account that still has TOTP keeps that path working unchanged.</summary>
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await WebAuthnApiClient.ListCredentialsAsync();
+        _hasWebAuthnCredential = result.IsSuccess && result.Value!.Count > 0;
+    }
+
+    private async Task SubmitWebAuthnAsync()
+    {
+        _isSubmitting = true;
+        _error = null;
+
+        var begin = await WebAuthnApiClient.BeginStepUpAsync(Operation);
+        if (!begin.IsSuccess)
+        {
+            _isSubmitting = false;
+            _error = begin.ErrorMessage;
+            return;
+        }
+
+        string assertionResponseJson;
+        try
+        {
+            assertionResponseJson = await WebAuthnInterop.AuthenticateAsync(begin.Value!.OptionsJson);
+        }
+        catch (Exception)
+        {
+            _isSubmitting = false;
+            _error = "Couldn't reach your security key. Make sure it's connected or your passkey is available, then try again.";
+            return;
+        }
+
+        var result = await TwoFactorApiClient.RequestStepUpAsync(
+            Operation, code: string.Empty, webAuthnCeremonyToken: begin.Value!.CeremonyToken, webAuthnAssertionResponseJson: assertionResponseJson);
+
+        _isSubmitting = false;
+
+        if (!result.IsSuccess)
+        {
+            _error = result.ErrorMessage;
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(result.Value!.StepUpToken));
+    }
 
     private async Task SubmitAsync()
     {

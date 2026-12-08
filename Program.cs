@@ -59,5 +59,7 @@ builder.Services.AddScoped<CardApiClient>();
 builder.Services.AddScoped<PayoutApiClient>();
 builder.Services.AddScoped<AdminApiClient>();
 builder.Services.AddScoped<ProfileApiClient>();
+builder.Services.AddScoped<WebAuthnApiClient>();
+builder.Services.AddScoped<WebAuthnInterop>();
 
 await builder.Build().RunAsync();

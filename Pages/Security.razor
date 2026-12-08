@@ -1,6 +1,8 @@
 @page "/security"
 @attribute [Authorize]
 @inject TwoFactorApiClient TwoFactorApiClient
+@inject WebAuthnApiClient WebAuthnApiClient
+@inject WebAuthnInterop WebAuthnInterop
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
@@ -61,6 +63,67 @@
     @if (_error is not null)
     {
         <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-6 mt-6" Style="max-width: 520px;" Elevation="2">
+    <MudText Typo="Typo.h6" GutterBottom="true">Security keys &amp; passkeys</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4">
+        Hardware security keys and device passkeys (Windows Hello, Touch ID, etc.) are a phishing-resistant sign-in
+        method. Admin accounts require at least one; anyone can add one as an extra option alongside their other
+        two-factor methods.
+    </MudText>
+
+    @if (_isLoadingWebAuthnCredentials)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (_webAuthnCredentialsError is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_webAuthnCredentialsError</MudAlert>
+    }
+    else if (_webAuthnCredentials.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">No security keys registered yet.</MudText>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Hover="true" Class="mb-4">
+            <thead>
+                <tr>
+                    <th>Nickname</th>
+                    <th>Created</th>
+                    <th>Last used</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var credential in _webAuthnCredentials)
+                {
+                    <tr>
+                        <td>@credential.Nickname</td>
+                        <td>@credential.CreatedAt.ToLocalTime().ToString("g")</td>
+                        <td>@(credential.LastUsedAt?.ToLocalTime().ToString("g") ?? "Never")</td>
+                        <td>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                       OnClick="@(() => RemoveWebAuthnCredentialAsync(credential.Id))" Disabled="_removingWebAuthnCredentialId == credential.Id">
+                                @(_removingWebAuthnCredentialId == credential.Id ? "Removing..." : "Remove")
+                            </MudButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    <MudTextField @bind-Value="_newWebAuthnNickname" Label="Name this security key" Placeholder="e.g. YubiKey 5" Immediate="true" Class="mb-3" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RegisterWebAuthnCredentialAsync" Disabled="_isRegisteringWebAuthn">
+        @(_isRegisteringWebAuthn ? "Waiting for your security key..." : "Register a new security key")
+    </MudButton>
+
+    @if (_webAuthnError is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-4">@_webAuthnError</MudAlert>
     }
 </MudPaper>
 
@@ -129,7 +192,19 @@
     private string? _devicesError;
     private Guid? _revokingDeviceId;
 
-    protected override async Task OnInitializedAsync() => await LoadTrustedDevicesAsync();
+    private List<WebAuthnCredentialResponse> _webAuthnCredentials = new();
+    private bool _isLoadingWebAuthnCredentials = true;
+    private string? _webAuthnCredentialsError;
+    private string _newWebAuthnNickname = string.Empty;
+    private bool _isRegisteringWebAuthn;
+    private string? _webAuthnError;
+    private Guid? _removingWebAuthnCredentialId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTrustedDevicesAsync();
+        await LoadWebAuthnCredentialsAsync();
+    }
 
     private async Task LoadTrustedDevicesAsync()
     {
@@ -165,6 +240,84 @@
 
         Snackbar.Add("Device revoked.", Severity.Success);
         await LoadTrustedDevicesAsync();
+    }
+
+    private async Task LoadWebAuthnCredentialsAsync()
+    {
+        _isLoadingWebAuthnCredentials = true;
+        _webAuthnCredentialsError = null;
+
+        var result = await WebAuthnApiClient.ListCredentialsAsync();
+
+        _isLoadingWebAuthnCredentials = false;
+
+        if (!result.IsSuccess)
+        {
+            _webAuthnCredentialsError = result.ErrorMessage;
+            return;
+        }
+
+        _webAuthnCredentials = result.Value!.OrderByDescending(c => c.LastUsedAt ?? c.CreatedAt).ToList();
+    }
+
+    private async Task RegisterWebAuthnCredentialAsync()
+    {
+        _isRegisteringWebAuthn = true;
+        _webAuthnError = null;
+
+        var begin = await WebAuthnApiClient.BeginRegistrationAsync();
+        if (!begin.IsSuccess)
+        {
+            _isRegisteringWebAuthn = false;
+            _webAuthnError = begin.ErrorMessage;
+            return;
+        }
+
+        string attestationResponseJson;
+        try
+        {
+            attestationResponseJson = await WebAuthnInterop.RegisterAsync(begin.Value!.OptionsJson);
+        }
+        catch (Exception)
+        {
+            _isRegisteringWebAuthn = false;
+            _webAuthnError = "Couldn't reach your security key. Make sure it's connected or your passkey is available, then try again.";
+            return;
+        }
+
+        var nickname = string.IsNullOrWhiteSpace(_newWebAuthnNickname) ? "Security key" : _newWebAuthnNickname;
+        var result = await WebAuthnApiClient.CompleteRegistrationAsync(begin.Value!.CeremonyToken, attestationResponseJson, nickname);
+
+        _isRegisteringWebAuthn = false;
+
+        if (!result.IsSuccess)
+        {
+            _webAuthnError = result.ErrorMessage;
+            return;
+        }
+
+        _newWebAuthnNickname = string.Empty;
+        Snackbar.Add("Security key registered.", Severity.Success);
+        await LoadWebAuthnCredentialsAsync();
+    }
+
+    private async Task RemoveWebAuthnCredentialAsync(Guid credentialId)
+    {
+        _removingWebAuthnCredentialId = credentialId;
+        _webAuthnError = null;
+
+        var result = await WebAuthnApiClient.RemoveCredentialAsync(credentialId);
+
+        _removingWebAuthnCredentialId = null;
+
+        if (!result.IsSuccess)
+        {
+            _webAuthnError = result.ErrorMessage;
+            return;
+        }
+
+        Snackbar.Add("Security key removed.", Severity.Success);
+        await LoadWebAuthnCredentialsAsync();
     }
 
     private async Task BeginEnrollmentAsync()

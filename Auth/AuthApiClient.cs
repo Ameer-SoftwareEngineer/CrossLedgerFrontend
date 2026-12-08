@@ -136,10 +136,13 @@ public sealed class AuthApiClient
     /// AuthorizeRouteView remounts the routed component the instant auth state changes -
     /// notifying too early wipes whatever local step state Login.razor was mid-render
     /// with. The caller notifies itself, right before it navigates away.</summary>
-    public async Task<ApiResult> VerifyTwoFactorAsync(string challengeToken, string method, string code, bool rememberMe, bool rememberDevice = false)
+    public async Task<ApiResult> VerifyTwoFactorAsync(
+        string challengeToken, string method, string code, bool rememberMe, bool rememberDevice = false,
+        string? webAuthnCeremonyToken = null, string? webAuthnAssertionResponseJson = null)
     {
         var response = await HttpCall.TrySendAsync(
-            () => _http.PostAsJsonAsync("api/v1/auth/2fa/login/verify", new VerifyTwoFactorLoginRequest(challengeToken, method, code, rememberDevice)));
+            () => _http.PostAsJsonAsync("api/v1/auth/2fa/login/verify",
+                new VerifyTwoFactorLoginRequest(challengeToken, method, code, rememberDevice, webAuthnCeremonyToken, webAuthnAssertionResponseJson)));
         if (response is null)
             return ApiResult.Failed(null, HttpCall.NetworkErrorMessage);
 
@@ -222,6 +225,75 @@ public sealed class AuthApiClient
         await _tokenStore.SaveAsync(body.Tokens.AccessToken, body.Tokens.RefreshToken, rememberMe);
 
         return ApiResult<IReadOnlyList<string>>.Success(body.RecoveryCodes);
+    }
+
+    /// <summary>Mints WebAuthn assertion options scoped to this challenge's account -
+    /// the normal (already-enrolled) WebAuthn login path, counterpart to
+    /// BeginTwoFactorTotpSetupAsync's setup path.</summary>
+    public async Task<ApiResult<BeginWebAuthnAssertionResponse>> BeginTwoFactorWebAuthnLoginAsync(string challengeToken)
+    {
+        var response = await HttpCall.TrySendAsync(
+            () => _http.PostAsJsonAsync("api/v1/auth/webauthn/login/begin", new BeginTwoFactorLoginWebAuthnRequest(challengeToken)));
+        if (response is null)
+            return ApiResult<BeginWebAuthnAssertionResponse>.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult<BeginWebAuthnAssertionResponse>.Failed(code, message);
+        }
+
+        var body = await response.Content.ReadFromJsonAsync<BeginWebAuthnAssertionResponse>()
+            ?? throw new InvalidOperationException("Assertion began but the response body was empty.");
+        return ApiResult<BeginWebAuthnAssertionResponse>.Success(body);
+    }
+
+    /// <summary>Mints WebAuthn registration options for the forced-enrollment-at-login
+    /// flow (Admin accounts with no credential yet).</summary>
+    public async Task<ApiResult<BeginWebAuthnRegistrationResponse>> BeginTwoFactorWebAuthnSetupAsync(string challengeToken)
+    {
+        var response = await HttpCall.TrySendAsync(
+            () => _http.PostAsJsonAsync("api/v1/auth/webauthn/login/enroll/begin", new BeginTwoFactorLoginWebAuthnSetupRequest(challengeToken)));
+        if (response is null)
+            return ApiResult<BeginWebAuthnRegistrationResponse>.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult<BeginWebAuthnRegistrationResponse>.Failed(code, message);
+        }
+
+        var body = await response.Content.ReadFromJsonAsync<BeginWebAuthnRegistrationResponse>()
+            ?? throw new InvalidOperationException("Setup began but the response body was empty.");
+        return ApiResult<BeginWebAuthnRegistrationResponse>.Success(body);
+    }
+
+    /// <summary>Completes the forced-enrollment-at-login flow and, on success, stores
+    /// the token pair - like ConfirmTwoFactorTotpSetupAsync, but no recovery codes come
+    /// back (see ConfirmTwoFactorLoginWebAuthnSetupRequest's note); the auth state
+    /// provider is still deliberately not notified yet, same reasoning as
+    /// VerifyTwoFactorAsync.</summary>
+    public async Task<ApiResult> ConfirmTwoFactorWebAuthnSetupAsync(
+        string challengeToken, string ceremonyToken, string attestationResponseJson, string nickname, bool rememberMe)
+    {
+        var response = await HttpCall.TrySendAsync(() => _http.PostAsJsonAsync(
+            "api/v1/auth/webauthn/login/enroll/complete",
+            new ConfirmTwoFactorLoginWebAuthnSetupRequest(challengeToken, ceremonyToken, attestationResponseJson, nickname)));
+        if (response is null)
+            return ApiResult.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (errorCode, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult.Failed(errorCode, message);
+        }
+
+        var body = await response.Content.ReadFromJsonAsync<WebAuthnLoginSetupResponse>()
+            ?? throw new InvalidOperationException("Setup succeeded but the response body was empty.");
+
+        await _tokenStore.SaveAsync(body.Tokens.AccessToken, body.Tokens.RefreshToken, rememberMe);
+
+        return ApiResult.Success();
     }
 
     /// <summary>Always reports success regardless of whether the email matches an

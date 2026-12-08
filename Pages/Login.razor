@@ -1,6 +1,7 @@
 @page "/login"
 @layout AuthLayout
 @inject AuthApiClient AuthApiClient
+@inject WebAuthnInterop WebAuthnInterop
 @inject NavigationManager Navigation
 
 <PageTitle>Log in - CrossLedger</PageTitle>
@@ -63,6 +64,16 @@
         </MudText>
 
         <MudStack Spacing="3">
+            @if (_availableMethods.Contains("WebAuthn"))
+            {
+                <MudPaper Class="pa-4 cl-method-choice" Elevation="0" @onclick="@(() => SelectMethodAsync("WebAuthn"))">
+                    <MudIcon Icon="@Icons.Material.Filled.Fingerprint" Class="mr-3" />
+                    <div>
+                        <MudText Typo="Typo.subtitle2">Security key or passkey</MudText>
+                        <MudText Typo="Typo.caption" Class="cl-dash-subtitle">Hardware key, Windows Hello, Touch ID, or similar</MudText>
+                    </div>
+                </MudPaper>
+            }
             @if (_availableMethods.Contains("Totp"))
             {
                 <MudPaper Class="pa-4 cl-method-choice" Elevation="0" @onclick="@(() => SelectMethodAsync("Totp"))">
@@ -151,6 +162,53 @@
         </MudButton>
         </div>
     }
+    else if (_step == LoginStep.WebAuthnSetup)
+    {
+        <div class="cl-step-enter">
+        <div class="d-flex align-center mb-2">
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Edge="Edge.Start" OnClick="@(() => GoBackTo(LoginStep.Credentials))" Class="mr-1" />
+            <MudText Typo="Typo.h5">Set up your security key</MudText>
+        </div>
+        <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">
+            Admin accounts require a hardware security key or device passkey (like Windows Hello, Touch ID, or a USB
+            security key) instead of a code. Have it ready, then continue.
+        </MudText>
+
+        <MudTextField @bind-Value="_webAuthnNickname" Label="Name this security key" Placeholder="e.g. YubiKey 5" Immediate="true" />
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+        }
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
+                   OnClick="SubmitWebAuthnSetupAsync" Disabled="_isSubmitting">
+            @(_isSubmitting ? "Waiting for your security key..." : "Continue with your security key")
+        </MudButton>
+        </div>
+    }
+    else if (_step == LoginStep.WebAuthnLogin)
+    {
+        <div class="cl-step-enter">
+        <div class="d-flex align-center mb-2">
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Edge="Edge.Start" OnClick="@(() => GoBackTo(LoginStep.Credentials))" Class="mr-1" />
+            <MudText Typo="Typo.h5">Verify it's you</MudText>
+        </div>
+        <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">
+            Use your security key or passkey to finish signing in.
+        </MudText>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+        }
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 cl-auth-submit"
+                   OnClick="SubmitWebAuthnLoginAsync" Disabled="_isSubmitting">
+            @(_isSubmitting ? "Waiting for your security key..." : "Continue with your security key")
+        </MudButton>
+        </div>
+    }
     else if (_step == LoginStep.SmsCode)
     {
         <div class="cl-step-enter">
@@ -232,7 +290,7 @@
 </div>
 
 @code {
-    private enum LoginStep { Credentials, ChooseMethod, TotpSetup, TotpCode, SmsCode, RecoveryCodeEntry, RecoveryCodes }
+    private enum LoginStep { Credentials, ChooseMethod, TotpSetup, TotpCode, WebAuthnSetup, WebAuthnLogin, SmsCode, RecoveryCodeEntry, RecoveryCodes }
 
     [SupplyParameterFromQuery]
     public string? ReturnUrl { get; set; }
@@ -254,6 +312,10 @@
     private string? _totpSecret;
     private string? _totpQrDataUri;
     private IReadOnlyList<string> _recoveryCodes = [];
+
+    private string? _webAuthnOptionsJson;
+    private string? _webAuthnCeremonyToken;
+    private string _webAuthnNickname = string.Empty;
 
     private string? _error;
     private bool _isInfoMessage;
@@ -294,7 +356,10 @@
         // A device remembered from an earlier login skips the 2FA step entirely - try it
         // silently before showing any method-choice UI at all. A false here just means
         // nothing was stored or it no longer verifies; fall through to the normal flow.
-        if (!_requiresSetup && await AuthApiClient.TryLoginWithTrustedDeviceAsync(_challengeToken, _rememberMe))
+        // Admin accounts are always WebAuthn-only and never get a trusted-device grant -
+        // attempting this bypass for them would just burn a failed-verify lockout count
+        // on every single admin login for no benefit.
+        if (!_requiresSetup && !_availableMethods.Contains("WebAuthn") && await AuthApiClient.TryLoginWithTrustedDeviceAsync(_challengeToken, _rememberMe))
         {
             NavigateAfterLogin();
             return;
@@ -329,6 +394,44 @@
             }
 
             _step = LoginStep.SmsCode;
+        }
+        else if (method == "WebAuthn")
+        {
+            _isSubmitting = true;
+            _webAuthnNickname = string.Empty;
+
+            if (_requiresSetup)
+            {
+                var result = await AuthApiClient.BeginTwoFactorWebAuthnSetupAsync(_challengeToken!);
+                _isSubmitting = false;
+
+                if (!result.IsSuccess)
+                {
+                    _error = result.ErrorMessage;
+                    _step = LoginStep.ChooseMethod;
+                    return;
+                }
+
+                _webAuthnOptionsJson = result.Value!.OptionsJson;
+                _webAuthnCeremonyToken = result.Value!.CeremonyToken;
+                _step = LoginStep.WebAuthnSetup;
+            }
+            else
+            {
+                var result = await AuthApiClient.BeginTwoFactorWebAuthnLoginAsync(_challengeToken!);
+                _isSubmitting = false;
+
+                if (!result.IsSuccess)
+                {
+                    _error = result.ErrorMessage;
+                    _step = LoginStep.ChooseMethod;
+                    return;
+                }
+
+                _webAuthnOptionsJson = result.Value!.OptionsJson;
+                _webAuthnCeremonyToken = result.Value!.CeremonyToken;
+                _step = LoginStep.WebAuthnLogin;
+            }
         }
         else if (_requiresSetup)
         {
@@ -408,6 +511,70 @@
 
         _recoveryCodes = result.Value!;
         _step = LoginStep.RecoveryCodes;
+    }
+
+    private async Task SubmitWebAuthnLoginAsync()
+    {
+        _isSubmitting = true;
+        _error = null;
+
+        string assertionResponseJson;
+        try
+        {
+            assertionResponseJson = await WebAuthnInterop.AuthenticateAsync(_webAuthnOptionsJson!);
+        }
+        catch (Exception)
+        {
+            _isSubmitting = false;
+            _error = "Couldn't reach your security key. Make sure it's connected or your passkey is available, then try again.";
+            return;
+        }
+
+        var result = await AuthApiClient.VerifyTwoFactorAsync(
+            _challengeToken!, "WebAuthn", code: string.Empty, rememberMe: _rememberMe,
+            webAuthnCeremonyToken: _webAuthnCeremonyToken, webAuthnAssertionResponseJson: assertionResponseJson);
+
+        _isSubmitting = false;
+
+        if (!result.IsSuccess)
+        {
+            _error = result.ErrorMessage;
+            return;
+        }
+
+        NavigateAfterLogin();
+    }
+
+    private async Task SubmitWebAuthnSetupAsync()
+    {
+        _isSubmitting = true;
+        _error = null;
+
+        string attestationResponseJson;
+        try
+        {
+            attestationResponseJson = await WebAuthnInterop.RegisterAsync(_webAuthnOptionsJson!);
+        }
+        catch (Exception)
+        {
+            _isSubmitting = false;
+            _error = "Couldn't reach your security key. Make sure it's connected or your passkey is available, then try again.";
+            return;
+        }
+
+        var nickname = string.IsNullOrWhiteSpace(_webAuthnNickname) ? "Security key" : _webAuthnNickname;
+        var result = await AuthApiClient.ConfirmTwoFactorWebAuthnSetupAsync(
+            _challengeToken!, _webAuthnCeremonyToken!, attestationResponseJson, nickname, _rememberMe);
+
+        _isSubmitting = false;
+
+        if (!result.IsSuccess)
+        {
+            _error = result.ErrorMessage;
+            return;
+        }
+
+        NavigateAfterLogin();
     }
 
     private void FinishAsync() => NavigateAfterLogin();

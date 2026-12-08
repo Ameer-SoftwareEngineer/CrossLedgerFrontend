@@ -50,10 +50,12 @@ public sealed class TwoFactorApiClient
         return ApiResult<ConfirmTotpEnrollmentResponse>.Success(body);
     }
 
-    public async Task<ApiResult<StepUpTokenResponse>> RequestStepUpAsync(string operation, string code)
+    public async Task<ApiResult<StepUpTokenResponse>> RequestStepUpAsync(
+        string operation, string code, string? webAuthnCeremonyToken = null, string? webAuthnAssertionResponseJson = null)
     {
         var response = await HttpCall.TrySendAsync(
-            () => _http.PostAsJsonAsync("api/v1/auth/2fa/step-up", new RequestStepUpTokenRequest(operation, code)));
+            () => _http.PostAsJsonAsync("api/v1/auth/2fa/step-up",
+                new RequestStepUpTokenRequest(operation, code, webAuthnCeremonyToken, webAuthnAssertionResponseJson)));
         if (response is null)
             return ApiResult<StepUpTokenResponse>.Failed(null, HttpCall.NetworkErrorMessage);
 
