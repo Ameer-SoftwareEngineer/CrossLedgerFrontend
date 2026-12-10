@@ -43,7 +43,7 @@ jobs:
         run: dotnet publish CrossLedgerFrontend.csproj --no-build --configuration Release --output ./publish
 
       - name: Upload published output
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wwwroot
           path: publish/wwwroot
