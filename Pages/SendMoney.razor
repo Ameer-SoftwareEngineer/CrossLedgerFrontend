@@ -33,12 +33,37 @@ else if (_quote is null)
                 </MudSelectItem>
             }
         </MudSelect>
-        <MudSelect T="string" @bind-Value="_targetCurrency" Label="To currency" Class="mt-4">
+        <MudSelect T="string" @bind-Value="_targetCurrency" Label="To currency" Class="mt-4" @bind-Value:after="OnTargetCurrencyChanged">
             @foreach (var currency in TargetCurrencies)
             {
                 <MudSelectItem T="string" Value="@currency">@currency</MudSelectItem>
             }
         </MudSelect>
+
+        <MudRadioGroup T="bool" @bind-Value="_sendToSomeoneElse" @bind-Value:after="OnSendToSomeoneElseChanged" Class="mt-4">
+            <MudRadio T="bool" Value="false" Color="Color.Primary">Myself (move money between my own wallets)</MudRadio>
+            <MudRadio T="bool" Value="true" Color="Color.Primary">Someone else</MudRadio>
+        </MudRadioGroup>
+
+        @if (_sendToSomeoneElse)
+        {
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Class="mt-2">
+                <MudTextField T="string" @bind-Value="_recipientEmail" Label="Recipient's email" Class="flex-grow-1" />
+                <MudButton Variant="Variant.Outlined" Class="mt-2" OnClick="ResolveRecipientAsync" Disabled="_isResolvingRecipient || string.IsNullOrWhiteSpace(_recipientEmail)">
+                    @(_isResolvingRecipient ? "Looking up..." : "Find recipient")
+                </MudButton>
+            </MudStack>
+
+            @if (_resolvedRecipientName is not null)
+            {
+                <MudAlert Severity="Severity.Success" Class="mt-2" Dense="true">Sending to: @_resolvedRecipientName</MudAlert>
+            }
+            @if (_recipientError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-2" Dense="true">@_recipientError</MudAlert>
+            }
+        }
+
         <MudNumericField T="decimal" @bind-Value="_amount" Label="Amount" Min="0.01m" Class="mt-4" />
 
         @if (_error is not null)
@@ -47,7 +72,7 @@ else if (_quote is null)
         }
 
         <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
-                   OnClick="GetQuoteAsync" Disabled="_isQuoting || _targetCurrency is null">
+                   OnClick="GetQuoteAsync" Disabled="_isQuoting || _targetCurrency is null || (_sendToSomeoneElse && _resolvedRecipientWalletId is null)">
             @(_isQuoting ? "Getting quote..." : "Get quote")
         </MudButton>
     </MudPaper>
@@ -56,6 +81,10 @@ else
 {
     <MudPaper Class="pa-6" Style="max-width: 480px;" Elevation="2">
         <MudText Typo="Typo.body1">@_amount.ToString("N2") @SourceCurrency &rarr; @_quote.ToCurrency</MudText>
+        @if (_sendToSomeoneElse && _resolvedRecipientName is not null)
+        {
+            <MudText Typo="Typo.body2" Class="mt-1">To: @_resolvedRecipientName</MudText>
+        }
         <MudText Typo="Typo.body2" Class="mt-1">Rate: @_quote.Rate.ToString("N4")</MudText>
         <MudText Typo="Typo.h4" Class="mt-2">@SupportedCurrencies.Format(TargetAmountPreview, _quote.ToCurrency) @_quote.ToCurrency</MudText>
 
@@ -88,6 +117,13 @@ else
     private Guid _sourceWalletId;
     private string? _targetCurrency;
     private decimal _amount = 10m;
+
+    private bool _sendToSomeoneElse;
+    private string _recipientEmail = string.Empty;
+    private bool _isResolvingRecipient;
+    private Guid? _resolvedRecipientWalletId;
+    private string? _resolvedRecipientName;
+    private string? _recipientError;
 
     private QuoteResponse? _quote;
     private string _idempotencyKey = Guid.NewGuid().ToString();
@@ -134,7 +170,50 @@ else
     private void OnSourceWalletChanged()
     {
         if (_targetCurrency == SourceCurrency)
+        {
             _targetCurrency = TargetCurrencies.FirstOrDefault();
+            ClearResolvedRecipient();
+        }
+    }
+
+    private void OnTargetCurrencyChanged() => ClearResolvedRecipient();
+
+    private void OnSendToSomeoneElseChanged() => ClearResolvedRecipient();
+
+    /// <summary>A resolved recipient wallet id is only valid for the currency it was
+    /// resolved against - changing the target currency (or switching back to "Myself")
+    /// without re-resolving would otherwise silently reuse a stale wallet id.</summary>
+    private void ClearResolvedRecipient()
+    {
+        _resolvedRecipientWalletId = null;
+        _resolvedRecipientName = null;
+        _recipientError = null;
+    }
+
+    private async Task ResolveRecipientAsync()
+    {
+        if (_targetCurrency is null)
+            return;
+
+        _isResolvingRecipient = true;
+        _recipientError = null;
+        _resolvedRecipientWalletId = null;
+        _resolvedRecipientName = null;
+
+        var result = await TransferApiClient.ResolveRecipientAsync(_recipientEmail, _targetCurrency);
+
+        _isResolvingRecipient = false;
+
+        if (!result.IsSuccess)
+        {
+            _recipientError = result.ErrorCode == "RECIPIENT_NOT_FOUND"
+                ? "No CrossLedger customer found with that email for that currency."
+                : result.ErrorMessage;
+            return;
+        }
+
+        _resolvedRecipientWalletId = result.Value!.WalletId;
+        _resolvedRecipientName = result.Value.DisplayName;
     }
 
     private async Task GetQuoteAsync()
@@ -234,9 +313,13 @@ else
 
     /// <summary>The user might not hold the target currency yet - open a wallet for it on
     /// the fly rather than dead-ending a transfer the Wallets page would let them set up
-    /// anyway with one extra click.</summary>
+    /// anyway with one extra click. Only applies to "Myself" - you can't create a wallet
+    /// on someone else's behalf, so "Someone else" just uses the already-resolved id.</summary>
     private async Task<Guid?> ResolveTargetWalletIdAsync()
     {
+        if (_sendToSomeoneElse)
+            return _resolvedRecipientWalletId;
+
         var existing = _wallets.FirstOrDefault(w => w.Currency == _quote!.ToCurrency);
         if (existing is not null)
             return existing.WalletId;

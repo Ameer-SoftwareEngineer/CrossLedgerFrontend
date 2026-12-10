@@ -48,6 +48,28 @@ public sealed class TransferApiClient
         return ApiResult<TransferResponse>.Success(transfer);
     }
 
+    /// <summary>Resolves a transfer recipient by email for the send-to-another-customer
+    /// flow. Failure is always the same generic "not found" message regardless of why
+    /// (unknown email, unapproved account, or no wallet in that currency) - the frontend
+    /// must never try to distinguish those cases from the error alone.</summary>
+    public async Task<ApiResult<ResolveTransferRecipientResponse>> ResolveRecipientAsync(string email, string currency)
+    {
+        var query = $"api/v1/transfers/resolve-recipient?email={Uri.EscapeDataString(email)}&currency={Uri.EscapeDataString(currency)}";
+        var response = await HttpCall.TrySendAsync(() => _http.GetAsync(query));
+        if (response is null)
+            return ApiResult<ResolveTransferRecipientResponse>.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult<ResolveTransferRecipientResponse>.Failed(code, message);
+        }
+
+        var recipient = await response.Content.ReadFromJsonAsync<ResolveTransferRecipientResponse>()
+            ?? throw new InvalidOperationException("Recipient resolved but the response body was empty.");
+        return ApiResult<ResolveTransferRecipientResponse>.Success(recipient);
+    }
+
     public async Task<ApiResult<IReadOnlyList<LedgerEntryDetailResponse>>> GetLedgerEntriesAsync(Guid transferId)
     {
         var response = await HttpCall.TrySendAsync(() => _http.GetAsync($"api/v1/transfers/{transferId}/ledger-entries"));

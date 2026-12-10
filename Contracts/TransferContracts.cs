@@ -12,3 +12,5 @@ public sealed record TransferResponse(
 
 public sealed record LedgerEntryDetailResponse(
     Guid Id, Guid TransferId, Guid WalletId, string Direction, decimal Amount, string Currency, decimal SignedAmount, DateTimeOffset PostedAt);
+
+public sealed record ResolveTransferRecipientResponse(Guid WalletId, string DisplayName);
