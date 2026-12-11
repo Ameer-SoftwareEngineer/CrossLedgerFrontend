@@ -195,13 +195,15 @@ public sealed class CardApiClient
         return ApiResult<TopUpCardResponse>.Success(topUp);
     }
 
-    public async Task<ApiResult<CardPurchaseResponse>> SimulatePurchaseAsync(Guid cardId, string merchantName, decimal amount, string idempotencyKey)
+    public async Task<ApiResult<CardPurchaseResponse>> SimulatePurchaseAsync(
+        Guid cardId, string merchantName, decimal amount, string idempotencyKey,
+        string? merchantCategoryCode = null, string? merchantCountry = null)
     {
         var response = await HttpCall.TrySendAsync(async () =>
         {
             using var message = new HttpRequestMessage(HttpMethod.Post, $"api/v1/cards/{cardId}/purchases")
             {
-                Content = JsonContent.Create(new SimulateCardPurchaseRequest(merchantName, amount)),
+                Content = JsonContent.Create(new SimulateCardPurchaseRequest(merchantName, amount, merchantCategoryCode, merchantCountry)),
             };
             message.Headers.Add("Idempotency-Key", idempotencyKey);
 

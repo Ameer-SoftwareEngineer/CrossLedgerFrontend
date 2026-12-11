@@ -56,7 +56,7 @@ public sealed record TopUpCardRequest(Guid SourceWalletId, decimal Amount);
 
 public sealed record TopUpCardResponse(Guid TransferId, decimal Amount, string Currency, decimal NewCardBalance, DateTimeOffset PostedAt);
 
-public sealed record SimulateCardPurchaseRequest(string MerchantName, decimal Amount);
+public sealed record SimulateCardPurchaseRequest(string MerchantName, decimal Amount, string? MerchantCategoryCode = null, string? MerchantCountry = null);
 
 public sealed record CardPurchaseResponse(Guid PurchaseId, Guid TransferId, string MerchantName, decimal Amount, string Currency, DateTimeOffset PostedAt);
 

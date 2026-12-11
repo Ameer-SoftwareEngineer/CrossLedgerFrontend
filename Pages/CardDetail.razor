@@ -175,6 +175,51 @@ else
             </div>
         </MudTabPanel>
 
+        <MudTabPanel Text="Test a Purchase">
+            <div class="pa-4" style="max-width: 420px;">
+                @if (_card.Status != "Active")
+                {
+                    <MudText Typo="Typo.body2" Class="cl-dash-subtitle">This card can't be used for a simulated purchase right now - see the status above.</MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="cl-dash-subtitle mb-4">
+                        Simulate a card purchase the way a real merchant authorization would arrive - including your own MCC blocklist, country allowlist, and daily/monthly spend caps (set under View Details).
+                    </MudText>
+                    <MudTextField T="string" @bind-Value="_testMerchantName" Label="Merchant name" />
+                    <MudNumericField T="decimal" @bind-Value="_testAmount" Label="Amount" Min="0.01m" Class="mt-4" />
+                    <MudSelect T="string" @bind-Value="_testMerchantCategoryInput" Label="Merchant category (optional)" Clearable="true" Class="mt-4">
+                        @foreach (var category in BlockedCategoryOptions)
+                        {
+                            <MudSelectItem T="string" Value="@category.Key">@category.Value (@category.Key)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudSelect T="string" @bind-Value="_testMerchantCountryInput" Label="Merchant country (optional)" Clearable="true" Class="mt-4">
+                        @foreach (var country in Countries.All)
+                        {
+                            <MudSelectItem T="string" Value="@country">@country</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    @if (_testPurchaseError is not null)
+                    {
+                        <MudAlert Severity="Severity.Error" Class="mt-4">@_testPurchaseError</MudAlert>
+                    }
+                    @if (_testPurchaseResult is not null)
+                    {
+                        <MudAlert Severity="Severity.Success" Class="mt-4">
+                            Purchase of @SupportedCurrencies.Format(_testPurchaseResult.Amount, _testPurchaseResult.Currency) @_testPurchaseResult.Currency at @_testPurchaseResult.MerchantName posted - check Card Transaction History.
+                        </MudAlert>
+                    }
+
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+                               OnClick="SimulatePurchaseAsync" Disabled="_isTestingPurchase">
+                        @(_isTestingPurchase ? "Processing..." : "Simulate purchase")
+                    </MudButton>
+                }
+            </div>
+        </MudTabPanel>
+
         <MudTabPanel Text="View Details">
             <div class="pa-4 d-flex flex-column align-center">
                 <div class="cl-card-visual">
@@ -294,6 +339,15 @@ else
     private decimal _topUpAmount = 10m;
     private bool _isToppingUp;
     private string? _topUpError;
+
+    // Test a Purchase tab
+    private string _testMerchantName = "Test Merchant";
+    private decimal _testAmount = 10m;
+    private string? _testMerchantCategoryInput;
+    private string? _testMerchantCountryInput;
+    private bool _isTestingPurchase;
+    private string? _testPurchaseError;
+    private CardPurchaseResponse? _testPurchaseResult;
 
     // View Details tab
     private RevealCardDetailsResponse? _revealed;
@@ -449,6 +503,38 @@ else
         }
 
         Snackbar.Add($"Topped up {SupportedCurrencies.Format(_topUpAmount, _card.Currency)} {_card.Currency}.", Severity.Success);
+        await LoadCardAsync();
+        await OnFilterChangedAsync();
+        WalletChangeNotifier.NotifyChanged();
+    }
+
+    private async Task SimulatePurchaseAsync()
+    {
+        if (_card is null)
+            return;
+
+        _isTestingPurchase = true;
+        _testPurchaseError = null;
+        _testPurchaseResult = null;
+
+        var merchantCountryCode = _testMerchantCountryInput is null
+            ? null
+            : Countries.IsoCodesByName.GetValueOrDefault(_testMerchantCountryInput, _testMerchantCountryInput);
+
+        var idempotencyKey = Guid.NewGuid().ToString();
+        var result = await CardApiClient.SimulatePurchaseAsync(
+            _card.CardId, _testMerchantName, _testAmount, idempotencyKey, _testMerchantCategoryInput, merchantCountryCode);
+
+        _isTestingPurchase = false;
+
+        if (!result.IsSuccess)
+        {
+            _testPurchaseError = result.ErrorMessage;
+            return;
+        }
+
+        _testPurchaseResult = result.Value;
+        Snackbar.Add("Simulated purchase posted.", Severity.Success);
         await LoadCardAsync();
         await OnFilterChangedAsync();
         WalletChangeNotifier.NotifyChanged();
