@@ -82,6 +82,7 @@ else
                         <MudTh>No.</MudTh>
                         <MudTh>Posted</MudTh>
                         <MudTh>Order Type</MudTh>
+                        <MudTh>Merchant</MudTh>
                         <MudTh Style="text-align: right;">Amount</MudTh>
                         <MudTh Style="text-align: right;">Balance</MudTh>
                     </HeaderContent>
@@ -93,6 +94,7 @@ else
                                 @(context.Direction == "Credit" ? "Top Up" : "Purchase")
                             </MudChip>
                         </MudTd>
+                        <MudTd DataLabel="Merchant">@MerchantName(context)</MudTd>
                         <MudTd DataLabel="Amount" Style="text-align: right;">
                             @(context.SignedAmount >= 0 ? "+" : string.Empty)@SupportedCurrencies.Format(context.SignedAmount, context.Currency) @context.Currency
                         </MudTd>
@@ -333,6 +335,7 @@ else
     private List<TransactionHistoryEntryResponse> _lastPage = new();
     private int _pageOffset;
     private readonly Dictionary<Guid, decimal> _balanceAfter = new();
+    private readonly Dictionary<Guid, string> _merchantNameByTransferId = new();
 
     // Top Up tab
     private Guid _topUpSourceWalletId;
@@ -429,12 +432,23 @@ else
         var fromDate = _fromDate is null ? (DateTimeOffset?)null : new DateTimeOffset(DateTime.SpecifyKind(_fromDate.Value, DateTimeKind.Utc));
         var toDate = _toDate is null ? (DateTimeOffset?)null : new DateTimeOffset(DateTime.SpecifyKind(_toDate.Value.AddDays(1), DateTimeKind.Utc));
 
-        var result = await WalletApiClient.GetTransactionsAsync(_card.CardWalletId, state.Page + 1, state.PageSize, fromDate, toDate);
+        var transactionsTask = WalletApiClient.GetTransactionsAsync(_card.CardWalletId, state.Page + 1, state.PageSize, fromDate, toDate);
+        var purchasesTask = CardApiClient.ListPurchasesAsync(_card.CardId);
+        await Task.WhenAll(transactionsTask, purchasesTask);
+        var result = transactionsTask.Result;
 
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage;
             return new TableData<TransactionHistoryEntryResponse> { Items = Array.Empty<TransactionHistoryEntryResponse>(), TotalItems = 0 };
+        }
+
+        var purchasesResult = purchasesTask.Result;
+        if (purchasesResult.IsSuccess)
+        {
+            _merchantNameByTransferId.Clear();
+            foreach (var purchase in purchasesResult.Value!)
+                _merchantNameByTransferId[purchase.TransferId] = purchase.MerchantName;
         }
 
         _lastPage = result.Value!.Entries.ToList();
@@ -461,6 +475,9 @@ else
 
     private int RowNumber(TransactionHistoryEntryResponse entry) =>
         _pageOffset + _lastPage.FindIndex(e => e.Id == entry.Id) + 1;
+
+    private string MerchantName(TransactionHistoryEntryResponse entry) =>
+        _merchantNameByTransferId.TryGetValue(entry.TransferId, out var name) ? name : "-";
 
     private static string FormatPan(string pan)
     {
