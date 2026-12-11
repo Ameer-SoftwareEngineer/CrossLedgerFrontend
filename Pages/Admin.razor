@@ -196,9 +196,17 @@
                                 }
                                 else if (card.FulfillmentStatus == "Shipped")
                                 {
-                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => MarkCardDeliveredAsync(card))">
-                                        Mark delivered
-                                    </MudButton>
+                                    <MudStack Row="true" Spacing="1">
+                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => MarkCardDeliveredAsync(card))">
+                                            Mark delivered
+                                        </MudButton>
+                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => MarkCardReturnedAsync(card))">
+                                            Mark returned
+                                        </MudButton>
+                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => MarkCardFailedAsync(card))">
+                                            Mark failed
+                                        </MudButton>
+                                    </MudStack>
                                 }
                             </td>
                         </tr>
@@ -789,6 +797,34 @@
         }
 
         Snackbar.Add($"{card.CardholderName}'s card was marked delivered.", Severity.Success);
+        await LoadCardsAwaitingFulfillmentAsync();
+    }
+
+    private async Task MarkCardReturnedAsync(CardFulfillmentSummaryResponse card)
+    {
+        var result = await AdminApiClient.MarkCardReturnedAsync(card.CardId);
+
+        if (!result.IsSuccess)
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to mark the card returned.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"{card.CardholderName}'s card was marked returned to sender.", Severity.Success);
+        await LoadCardsAwaitingFulfillmentAsync();
+    }
+
+    private async Task MarkCardFailedAsync(CardFulfillmentSummaryResponse card)
+    {
+        var result = await AdminApiClient.MarkCardFailedAsync(card.CardId);
+
+        if (!result.IsSuccess)
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to mark the card's delivery failed.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"{card.CardholderName}'s card was marked delivery failed.", Severity.Success);
         await LoadCardsAwaitingFulfillmentAsync();
     }
 

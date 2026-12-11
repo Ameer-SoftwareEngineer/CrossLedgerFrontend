@@ -278,6 +278,36 @@ public sealed class AdminApiClient
         return ApiResult.Success();
     }
 
+    public async Task<ApiResult> MarkCardReturnedAsync(Guid cardId)
+    {
+        var response = await HttpCall.TrySendAsync(() => _http.PostAsync($"api/v1/admin/cards/{cardId}/return", null));
+        if (response is null)
+            return ApiResult.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult.Failed(code, message);
+        }
+
+        return ApiResult.Success();
+    }
+
+    public async Task<ApiResult> MarkCardFailedAsync(Guid cardId)
+    {
+        var response = await HttpCall.TrySendAsync(() => _http.PostAsync($"api/v1/admin/cards/{cardId}/fail-delivery", null));
+        if (response is null)
+            return ApiResult.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult.Failed(code, message);
+        }
+
+        return ApiResult.Success();
+    }
+
     public async Task<ApiResult<IReadOnlyList<CardAuthorizationPendingManualReviewResponse>>> ListCardAuthorizationsPendingManualReviewAsync()
     {
         var response = await HttpCall.TrySendAsync(() => _http.GetAsync("api/v1/admin/cards/authorizations/pending-manual-review"));
