@@ -251,6 +251,17 @@ else
                 <MudDivider Class="my-6" Style="width: 100%; max-width: 340px;" />
 
                 <MudStack Style="max-width: 340px; width: 100%;" Spacing="2">
+                    <MudText Typo="Typo.subtitle2">Card application details</MudText>
+                    <MudGrid>
+                        <MudItem xs="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Source of funds</MudText><MudText>@_card.SourceOfFunds</MudText></MudItem>
+                        <MudItem xs="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Employment</MudText><MudText>@(_card.IsActivelyEmployed ? $"{_card.JobTitle} at {_card.EmployerCompanyName}" : "Not actively employed")</MudText></MudItem>
+                        <MudItem xs="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Estimated gross annual income</MudText><MudText>@_card.EstimatedGrossAnnualIncome.ToString("N2")</MudText></MudItem>
+                        <MudItem xs="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Estimated net worth</MudText><MudText>@_card.EstimatedNetWorth.ToString("N2")</MudText></MudItem>
+                        <MudItem xs="12"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Registered address</MudText><MudText>@FormatAddress(_card.RegisteredAddress)</MudText></MudItem>
+                        <MudItem xs="12"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Shipping address</MudText><MudText>@FormatAddress(_card.ShippingAddress)</MudText></MudItem>
+                    </MudGrid>
+
+                    <MudDivider Class="my-2" />
                     @if (_card.Status == "Active")
                     {
                         <MudButton Variant="Variant.Outlined" FullWidth="true" OnClick="FreezeAsync" Disabled="_isBusy">Freeze card</MudButton>
@@ -376,8 +387,28 @@ else
         ["6011"] = "ATM withdrawal",
     };
 
-    protected override async Task OnInitializedAsync()
+    private Guid? _loadedCardId;
+
+    // Blazor's router reuses this component instance across /cards/{id} navigations (same
+    // route template, only the parameter changes) - OnInitializedAsync only runs once per
+    // instance, so loading here (instead) is what makes e.g. reissue's redirect to the new
+    // card's URL actually show the new card instead of silently leaving the old one's data
+    // (including a revealed PAN/CVV) on screen under the new URL.
+    protected override async Task OnParametersSetAsync()
     {
+        if (_loadedCardId == CardId)
+            return;
+
+        _loadedCardId = CardId;
+        _revealed = null;
+        _showCvc = false;
+        _pinInput = string.Empty;
+        _pinConfirmInput = string.Empty;
+        _pinError = null;
+        _testPurchaseResult = null;
+        _testPurchaseError = null;
+        _error = null;
+
         await LoadCardAsync();
 
         var authorizationsResult = await CardApiClient.ListAuthorizationsAsync(CardId);
@@ -391,6 +422,9 @@ else
             if (_wallets.Count > 0)
                 _topUpSourceWalletId = (_wallets.FirstOrDefault(w => w.Status != "Frozen") ?? _wallets[0]).WalletId;
         }
+
+        if (_table is not null)
+            await _table.ReloadServerData();
     }
 
     private async Task LoadCardAsync()
@@ -478,6 +512,9 @@ else
 
     private string MerchantName(TransactionHistoryEntryResponse entry) =>
         _merchantNameByTransferId.TryGetValue(entry.TransferId, out var name) ? name : "-";
+
+    private static string FormatAddress(CardAddressDto address) =>
+        $"{address.Street} {address.Number}, {address.City}, {address.State} {address.Postcode}, {address.Country}";
 
     private static string FormatPan(string pan)
     {
@@ -740,17 +777,21 @@ else
 
     private async Task ReissueAsync()
     {
-        var confirmed = await DialogService.ShowMessageBox(
-            "Report lost or stolen?",
-            "This closes your current card and issues a new one with the same balance. This can't be undone.",
-            yesText: "Report & replace", cancelText: "Cancel");
-        if (confirmed != true)
+        if (_card is null)
             return;
+
+        var parameters = new DialogParameters<ReissueCardDialog> { { x => x.CurrentShippingAddress, _card.ShippingAddress } };
+        var dialog = await DialogService.ShowAsync<ReissueCardDialog>("Report lost or stolen?", parameters);
+        var dialogResult = await dialog.Result;
+        if (dialogResult is null || dialogResult.Canceled)
+            return;
+
+        var newShippingAddress = dialogResult.Data as CardAddressDto;
 
         _isBusy = true;
         _error = null;
 
-        var result = await CardApiClient.ReissueAsync(CardId, null);
+        var result = await CardApiClient.ReissueAsync(CardId, newShippingAddress);
 
         if (result.IsStepUpRequired)
         {
@@ -762,7 +803,7 @@ else
                 return;
             }
 
-            result = await CardApiClient.ReissueAsync(CardId, null, token);
+            result = await CardApiClient.ReissueAsync(CardId, newShippingAddress, token);
         }
 
         _isBusy = false;

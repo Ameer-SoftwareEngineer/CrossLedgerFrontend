@@ -1,0 +1,84 @@
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-4">
+            This closes your current card and issues a new one with the same balance. This can't be undone.
+        </MudText>
+
+        <MudText Typo="Typo.caption" Class="cl-dash-subtitle">Current shipping address</MudText>
+        <MudText Class="mb-4">@FormatAddress(CurrentShippingAddress)</MudText>
+
+        <MudCheckBox T="bool" @bind-Value="_useNewAddress" Label="Ship the replacement to a different address" />
+
+        @if (_useNewAddress)
+        {
+            <MudTextField T="string" @bind-Value="_street" Label="Street" Required="true" Class="mt-2" />
+            <MudGrid Class="mt-0">
+                <MudItem xs="6" sm="3">
+                    <MudTextField T="string" @bind-Value="_number" Label="Number" />
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudTextField T="string" @bind-Value="_state" Label="State" Required="true" />
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudTextField T="string" @bind-Value="_postcode" Label="Postcode" Required="true" />
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudTextField T="string" @bind-Value="_city" Label="City" Required="true" />
+                </MudItem>
+            </MudGrid>
+            <MudSelect T="string" @bind-Value="_country" Label="Country" Required="true" Class="mt-4">
+                @foreach (var country in Countries.All)
+                {
+                    <MudSelectItem T="string" Value="@country">@country</MudSelectItem>
+                }
+            </MudSelect>
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Warning" Variant="Variant.Filled" OnClick="Confirm">Report &amp; replace</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public CardAddressDto CurrentShippingAddress { get; set; } = null!;
+
+    private bool _useNewAddress;
+    private string _street = string.Empty;
+    private string _number = string.Empty;
+    private string _state = string.Empty;
+    private string _postcode = string.Empty;
+    private string _city = string.Empty;
+    private string _country = string.Empty;
+    private string? _error;
+
+    private static string FormatAddress(CardAddressDto address) =>
+        $"{address.Street} {address.Number}, {address.City}, {address.State} {address.Postcode}, {address.Country}";
+
+    private void Confirm()
+    {
+        if (!_useNewAddress)
+        {
+            MudDialog.Close(DialogResult.Ok<CardAddressDto?>(null));
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_street) || string.IsNullOrWhiteSpace(_state) ||
+            string.IsNullOrWhiteSpace(_postcode) || string.IsNullOrWhiteSpace(_city) || string.IsNullOrWhiteSpace(_country))
+        {
+            _error = "Street, state, postcode, city and country are all required.";
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok<CardAddressDto?>(new CardAddressDto(_street, _number, _state, _postcode, _city, _country)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}
