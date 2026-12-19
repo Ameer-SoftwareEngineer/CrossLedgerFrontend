@@ -13,7 +13,13 @@ public sealed class PayoutApiClient
         _http = http;
     }
 
-    public async Task<ApiResult<PayoutResponse>> CreateAsync(CreatePayoutRequest request, string idempotencyKey)
+    private const string StepUpTokenHeaderName = "X-Step-Up-Token";
+
+    /// <summary>stepUpToken is omitted on the first attempt; if the server responds with
+    /// STEP_UP_REQUIRED the caller re-invokes this with the token from the step-up
+    /// dialog, reusing the same idempotencyKey so a retry after step-up never double-posts
+    /// - same pattern as TransferApiClient.CreateAsync.</summary>
+    public async Task<ApiResult<PayoutResponse>> CreateAsync(CreatePayoutRequest request, string idempotencyKey, string? stepUpToken = null)
     {
         var response = await HttpCall.TrySendAsync(async () =>
         {
@@ -22,6 +28,9 @@ public sealed class PayoutApiClient
                 Content = JsonContent.Create(request),
             };
             message.Headers.Add("Idempotency-Key", idempotencyKey);
+            if (stepUpToken is not null)
+                message.Headers.Add(StepUpTokenHeaderName, stepUpToken);
+
             return await _http.SendAsync(message);
         });
         if (response is null)

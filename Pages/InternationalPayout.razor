@@ -3,6 +3,7 @@
 @inject WalletApiClient WalletApiClient
 @inject WalletChangeNotifier WalletChangeNotifier
 @inject PayoutApiClient PayoutApiClient
+@inject IDialogService DialogService
 
 <PageTitle>International payout - CrossLedger</PageTitle>
 
@@ -167,7 +168,21 @@ else
         _routingEntries = new List<RoutingDecisionEntryResponse>();
 
         var request = new CreatePayoutRequest(_sourceWalletId, _targetCurrency, _destinationCountry.ToUpperInvariant(), _amount, _preference);
-        var result = await PayoutApiClient.CreateAsync(request, Guid.NewGuid().ToString());
+        var idempotencyKey = Guid.NewGuid().ToString();
+        var result = await PayoutApiClient.CreateAsync(request, idempotencyKey);
+
+        if (result.IsStepUpRequired)
+        {
+            var token = await RequestStepUpTokenAsync();
+            if (token is null)
+            {
+                _isSubmitting = false;
+                _error = "Step-up verification was cancelled.";
+                return;
+            }
+
+            result = await PayoutApiClient.CreateAsync(request, idempotencyKey, token);
+        }
 
         _isSubmitting = false;
 
@@ -180,6 +195,15 @@ else
         _payout = result.Value;
         WalletChangeNotifier.NotifyChanged();
         await LoadRoutingDecisionAsync(_payout!.PayoutId);
+    }
+
+    private async Task<string?> RequestStepUpTokenAsync()
+    {
+        var parameters = new DialogParameters<StepUpDialog> { { x => x.Operation, "HighValueTransfer" } };
+        var dialog = await DialogService.ShowAsync<StepUpDialog>("Verify it's you", parameters);
+        var result = await dialog.Result;
+
+        return result is { Canceled: false } ? result.Data as string : null;
     }
 
     private async Task LoadRoutingDecisionAsync(Guid payoutId)
