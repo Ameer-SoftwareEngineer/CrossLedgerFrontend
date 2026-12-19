@@ -57,6 +57,13 @@
             <div class="cl-admin-stat-label">Open fraud flags</div>
         </div>
     </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <div class="cl-admin-stat-card" @onclick="@(() => _activeTabIndex = 12)">
+            <div class="cl-admin-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Warning" /></div>
+            <div class="cl-admin-stat-value">@_payoutsPendingManual.Count</div>
+            <div class="cl-admin-stat-label">Payouts stuck pending</div>
+        </div>
+    </MudItem>
 </MudGrid>
 
 <MudTabs @bind-ActivePanelIndex="_activeTabIndex" Elevation="1" Rounded="true" PanelClass="pa-4" ApplyEffectsToContainer="true" Class="cl-admin-shell">
@@ -612,6 +619,57 @@
             </PagerContent>
         </MudTable>
     </MudTabPanel>
+
+    <MudTabPanel Text="@PayoutsPendingManualTabText">
+        <MudText Typo="Typo.body2" Class="mb-4">
+            Payouts whose provider chain was exhausted (every provider rejected, or none supported the corridor at
+            all) - the funds stay reserved in a payout-reserve wallet, not lost, but nothing moves them back to the
+            customer automatically. Reversing one here actually posts compensating ledger entries, unlike resolving
+            an authorization review above.
+        </MudText>
+        @if (_isLoadingPayoutsPendingManual)
+        {
+            <MudProgressCircular Indeterminate="true" />
+        }
+        else if (_payoutsPendingManualError is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_payoutsPendingManualError</MudAlert>
+        }
+        else if (_payoutsPendingManual.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="cl-dash-subtitle">No payouts are stuck pending manual review.</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Hover="true" Class="cl-admin-table">
+                <thead>
+                    <tr>
+                        <th>Owner</th>
+                        <th>Amount</th>
+                        <th>Last provider tried</th>
+                        <th>Stuck since</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _payoutsPendingManual)
+                    {
+                        <tr>
+                            <td>@item.OwnerEmail</td>
+                            <td>@SupportedCurrencies.Format(item.Amount, item.CurrencyCode) @item.CurrencyCode</td>
+                            <td>@(item.LastProviderTried ?? "(none - no provider supported the corridor)")</td>
+                            <td>@item.UpdatedAt.ToLocalTime().ToString("g")</td>
+                            <td>
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => ReversePayoutAsync(item))">
+                                    Reverse to customer
+                                </MudButton>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudTabPanel>
 </MudTabs>
 
 @code {
@@ -680,6 +738,12 @@
 
     private string FraudFlagsTabText => _openFraudFlagCount == 0 ? "Fraud & risk" : $"Fraud & risk ({_openFraudFlagCount})";
 
+    private List<PayoutPendingManualResponse> _payoutsPendingManual = new();
+    private bool _isLoadingPayoutsPendingManual = true;
+    private string? _payoutsPendingManualError;
+
+    private string PayoutsPendingManualTabText => _payoutsPendingManual.Count == 0 ? "Stuck payouts" : $"Stuck payouts ({_payoutsPendingManual.Count})";
+
     protected override async Task OnInitializedAsync()
     {
         await LoadPendingRegistrationsAsync();
@@ -689,6 +753,7 @@
         await LoadProviderHealthAsync();
         await LoadManualReviewAsync();
         await LoadOpenFraudFlagCountAsync();
+        await LoadPayoutsPendingManualAsync();
         await ConnectFraudAlertsAsync();
     }
 
@@ -1034,6 +1099,38 @@
 
         Snackbar.Add($"{item.CardholderName}'s authorization was marked resolved.", Severity.Success);
         await LoadManualReviewAsync();
+    }
+
+    private async Task LoadPayoutsPendingManualAsync()
+    {
+        _isLoadingPayoutsPendingManual = true;
+        _payoutsPendingManualError = null;
+
+        var result = await AdminApiClient.ListPayoutsPendingManualAsync();
+
+        _isLoadingPayoutsPendingManual = false;
+
+        if (!result.IsSuccess)
+        {
+            _payoutsPendingManualError = result.ErrorMessage;
+            return;
+        }
+
+        _payoutsPendingManual = result.Value!.OrderBy(p => p.UpdatedAt).ToList();
+    }
+
+    private async Task ReversePayoutAsync(PayoutPendingManualResponse item)
+    {
+        var result = await AdminApiClient.ReversePayoutAsync(item.PayoutId);
+
+        if (!result.IsSuccess)
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to reverse the payout.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"Reversed {SupportedCurrencies.Format(item.Amount, item.CurrencyCode)} {item.CurrencyCode} back to {item.OwnerEmail}.", Severity.Success);
+        await LoadPayoutsPendingManualAsync();
     }
 
     private static Color StatusColor(string status) => status switch

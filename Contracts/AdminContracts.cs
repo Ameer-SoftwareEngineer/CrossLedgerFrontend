@@ -97,6 +97,16 @@ public sealed record CardAuthorizationPendingManualReviewResponse(
     DateTimeOffset DecidedAt,
     DateTimeOffset ManualReviewFlaggedAt);
 
+public sealed record PayoutPendingManualResponse(
+    Guid PayoutId,
+    Guid TransferId,
+    Guid SourceWalletId,
+    string OwnerEmail,
+    decimal Amount,
+    string CurrencyCode,
+    string? LastProviderTried,
+    DateTimeOffset UpdatedAt);
+
 public sealed record FraudFlagResponse(
     Guid Id,
     Guid? UserId,
