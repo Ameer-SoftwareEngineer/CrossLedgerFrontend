@@ -98,7 +98,9 @@ else
                     <MudText Typo="Typo.h4" Class="cl-wallet-balance">@SupportedCurrencies.Format(wallet.Balance, wallet.Currency)</MudText>
                     @if (wallet.Status == "Frozen")
                     {
-                        <MudText Typo="Typo.caption" Class="cl-dash-subtitle">Sending and top-ups are disabled while this wallet is frozen - contact support.</MudText>
+                        <MudText Typo="Typo.caption" Class="cl-dash-subtitle">
+                            Sending and top-ups are disabled while this wallet is frozen@(wallet.FrozenReason is not null ? $": {wallet.FrozenReason}" : " - contact support.")
+                        </MudText>
                     }
                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary" Class="mt-1"
                                Href="@($"/wallets/{wallet.WalletId}/statement")">

@@ -1,6 +1,7 @@
 namespace CrossLedgerFrontend.Contracts;
 
-public sealed record WalletSummaryResponse(Guid WalletId, string Currency, decimal Balance, string Status);
+public sealed record WalletSummaryResponse(
+    Guid WalletId, string Currency, decimal Balance, string Status, DateTimeOffset? FrozenAt, string? FrozenReason);
 
 public sealed record CreateWalletRequest(string Currency);
 
