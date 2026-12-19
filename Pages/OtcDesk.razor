@@ -4,6 +4,7 @@
 @inject WalletApiClient WalletApiClient
 @inject WalletChangeNotifier WalletChangeNotifier
 @inject OtcApiClient OtcApiClient
+@inject TransferApiClient TransferApiClient
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
@@ -98,6 +99,7 @@ else
     <MudSimpleTable Dense="true" Elevation="0">
         <thead>
             <tr>
+                <th style="width: 40px;"></th>
                 <th>Requested</th>
                 <th>Pair</th>
                 <th style="text-align: right;">Amount</th>
@@ -109,6 +111,14 @@ else
             @foreach (var entry in _history)
             {
                 <tr>
+                    <td style="width: 40px;">
+                        @if (entry.TransferId is { } transferId)
+                        {
+                            <MudIconButton
+                                Icon="@(_expandedTransferIds.Contains(transferId) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                Size="Size.Small" OnClick="@(() => ToggleLedgerEntriesAsync(transferId))" />
+                        }
+                    </td>
                     <td>@entry.RequestedAt.ToLocalTime().ToString("g")</td>
                     <td>@entry.FromCurrency &rarr; @entry.ToCurrency</td>
                     <td style="text-align: right;">@SupportedCurrencies.Format(entry.RequestedAmount, entry.FromCurrency)</td>
@@ -117,6 +127,42 @@ else
                         <MudChip T="string" Size="Size.Small" Color="@StatusColor(entry.Status)">@entry.Status</MudChip>
                     </td>
                 </tr>
+                @if (entry.TransferId is { } expandedTransferId && _expandedTransferIds.Contains(expandedTransferId))
+                {
+                    <tr>
+                        <td colspan="6">
+                            @if (_loadingTransferIds.Contains(expandedTransferId))
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                            }
+                            else if (_ledgerEntriesCache.TryGetValue(expandedTransferId, out var ledgerEntries) && ledgerEntries.Count > 0)
+                            {
+                                <MudText Typo="Typo.body2" Class="mb-2"><strong>Double-entry breakdown</strong> - every posting this trade wrote:</MudText>
+                                <MudSimpleTable Dense="true" Elevation="0">
+                                    <thead>
+                                        <tr><th>Wallet</th><th>Direction</th><th style="text-align: right;">Amount</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var ledgerEntry in ledgerEntries)
+                                        {
+                                            <tr>
+                                                <td>@ledgerEntry.WalletId</td>
+                                                <td>
+                                                    <MudChip T="string" Color="@(ledgerEntry.Direction == "Credit" ? Color.Success : Color.Default)" Size="Size.Small">@ledgerEntry.Direction</MudChip>
+                                                </td>
+                                                <td style="text-align: right;">@FormatLedgerEntryAmount(ledgerEntry)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </MudSimpleTable>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2" Class="cl-dash-subtitle">No ledger entries found for this trade.</MudText>
+                            }
+                        </td>
+                    </tr>
+                }
             }
         </tbody>
     </MudSimpleTable>
@@ -358,6 +404,33 @@ else
         "Expired" => Color.Warning,
         _ => Color.Info,
     };
+
+    private readonly HashSet<Guid> _expandedTransferIds = new();
+    private readonly HashSet<Guid> _loadingTransferIds = new();
+    private readonly Dictionary<Guid, List<LedgerEntryDetailResponse>> _ledgerEntriesCache = new();
+
+    private static string FormatLedgerEntryAmount(LedgerEntryDetailResponse entry) =>
+        $"{(entry.SignedAmount >= 0 ? "+" : string.Empty)}{SupportedCurrencies.Format(entry.SignedAmount, entry.Currency)} {entry.Currency}";
+
+    private async Task ToggleLedgerEntriesAsync(Guid transferId)
+    {
+        // HashSet.Add returns false when the item was already present - that's the
+        // "already expanded" case, so this click means collapse instead.
+        if (!_expandedTransferIds.Add(transferId))
+        {
+            _expandedTransferIds.Remove(transferId);
+            return;
+        }
+
+        if (_ledgerEntriesCache.ContainsKey(transferId))
+            return;
+
+        _loadingTransferIds.Add(transferId);
+        var result = await TransferApiClient.GetLedgerEntriesAsync(transferId);
+        _loadingTransferIds.Remove(transferId);
+
+        _ledgerEntriesCache[transferId] = result.IsSuccess ? result.Value!.ToList() : new List<LedgerEntryDetailResponse>();
+    }
 
     public void Dispose() => _countdownTimer?.Dispose();
 }
