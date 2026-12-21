@@ -110,7 +110,9 @@ public sealed record PayoutPendingManualResponse(
 public sealed record FraudFlagResponse(
     Guid Id,
     Guid? UserId,
+    string? UserEmail,
     Guid? WalletId,
+    string? WalletCurrencyCode,
     string? SourceIpAddress,
     string FlagType,
     string Severity,
@@ -119,6 +121,7 @@ public sealed record FraudFlagResponse(
     string Status,
     DateTimeOffset? ResolvedAt,
     Guid? ResolvedByAdminId,
+    string? ResolvedByAdminEmail,
     string? ResolutionNotes,
     string? AutoActionTaken);
 

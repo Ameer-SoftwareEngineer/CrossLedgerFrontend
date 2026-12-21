@@ -3,6 +3,7 @@
 <MudDialog>
     <DialogContent>
         <MudGrid>
+            <MudItem xs="12"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Flagged</MudText><MudText>@FlaggedIdentity</MudText></MudItem>
             <MudItem xs="12" sm="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Type</MudText><MudText>@Flag.FlagType</MudText></MudItem>
             <MudItem xs="12" sm="6"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Severity</MudText><MudText>@Flag.Severity</MudText></MudItem>
             <MudItem xs="12"><MudText Typo="Typo.caption" Class="cl-dash-subtitle">Reason</MudText><MudText>@Flag.Reason</MudText></MudItem>
@@ -42,6 +43,22 @@
     private bool _unfreezeWallet;
     private string? _actionError;
     private bool _isSubmitting;
+
+    private string FlaggedIdentity
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Flag.UserEmail is not null)
+                parts.Add(Flag.UserEmail);
+            if (Flag.WalletCurrencyCode is not null)
+                parts.Add($"{Flag.WalletCurrencyCode} wallet");
+            if (Flag.SourceIpAddress is not null)
+                parts.Add($"IP {Flag.SourceIpAddress}");
+
+            return parts.Count > 0 ? string.Join(" \u00b7 ", parts) : "Unidentified";
+        }
+    }
 
     private async Task ResolveAsync()
     {

@@ -584,6 +584,7 @@
         <MudTable @ref="_fraudFlagsTable" ServerData="LoadFraudFlagsAsync" Dense="true" Class="cl-admin-table">
             <HeaderContent>
                 <MudTh>Raised</MudTh>
+                <MudTh>Flagged</MudTh>
                 <MudTh>Type</MudTh>
                 <MudTh>Severity</MudTh>
                 <MudTh>Reason</MudTh>
@@ -593,6 +594,7 @@
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Raised">@context.RaisedAt.ToLocalTime().ToString("g")</MudTd>
+                <MudTd DataLabel="Flagged">@FlaggedIdentity(context)</MudTd>
                 <MudTd DataLabel="Type">@context.FlagType</MudTd>
                 <MudTd DataLabel="Severity">
                     <MudChip T="string" Color="@SeverityColor(context.Severity)" Size="Size.Small">@context.Severity</MudChip>
@@ -601,6 +603,10 @@
                 <MudTd DataLabel="Auto-action">@(context.AutoActionTaken ?? "-")</MudTd>
                 <MudTd DataLabel="Status">
                     <MudChip T="string" Color="@(context.Status == "Open" ? Color.Warning : Color.Success)" Size="Size.Small">@context.Status</MudChip>
+                    @if (context.Status != "Open" && context.ResolvedByAdminEmail is not null)
+                    {
+                        <MudText Typo="Typo.caption" Class="cl-dash-subtitle d-block">by @context.ResolvedByAdminEmail</MudText>
+                    }
                 </MudTd>
                 <MudTd DataLabel="">
                     @if (context.Status == "Open")
@@ -1147,6 +1153,19 @@
         "High" => Color.Error,
         _ => Color.Default,
     };
+
+    private static string FlaggedIdentity(FraudFlagResponse flag)
+    {
+        var parts = new List<string>();
+        if (flag.UserEmail is not null)
+            parts.Add(flag.UserEmail);
+        if (flag.WalletCurrencyCode is not null)
+            parts.Add($"{flag.WalletCurrencyCode} wallet");
+        if (flag.SourceIpAddress is not null)
+            parts.Add($"IP {flag.SourceIpAddress}");
+
+        return parts.Count > 0 ? string.Join(" \u00b7 ", parts) : "-";
+    }
 
     private async Task<TableData<FraudFlagResponse>> LoadFraudFlagsAsync(TableState state, CancellationToken cancellationToken)
     {
