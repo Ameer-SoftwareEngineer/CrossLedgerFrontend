@@ -27,7 +27,9 @@ public sealed record SecurityAuditEventResponse(
 
 public sealed record SecurityAuditEventPageResponse(IReadOnlyList<SecurityAuditEventResponse> Entries, int TotalCount, int PageNumber, int PageSize);
 
-public sealed record LedgerImbalanceResponse(string CurrencyCode, decimal NetAmount);
+public sealed record LedgerImbalanceResponse(string CurrencyCode, decimal NetAmount, IReadOnlyList<TransferImbalanceResponse> OffendingTransfers);
+
+public sealed record TransferImbalanceResponse(Guid TransferId, decimal NetAmount);
 
 public sealed record WalletBalanceResponse(string Currency, decimal Balance);
 

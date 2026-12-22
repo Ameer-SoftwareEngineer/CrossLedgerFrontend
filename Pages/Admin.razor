@@ -430,6 +430,7 @@
                         <tr>
                             <th>Currency</th>
                             <th style="text-align: right;">Net amount</th>
+                            <th>Offending transfers</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -438,6 +439,19 @@
                             <tr>
                                 <td>@imbalance.CurrencyCode</td>
                                 <td style="text-align: right;">@imbalance.NetAmount</td>
+                                <td>
+                                    @if (imbalance.OffendingTransfers.Count == 0)
+                                    {
+                                        <MudText Typo="Typo.body2" Class="cl-dash-subtitle">None identified</MudText>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var transfer in imbalance.OffendingTransfers)
+                                        {
+                                            <div>@transfer.TransferId (net @transfer.NetAmount)</div>
+                                        }
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
