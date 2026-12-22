@@ -49,6 +49,21 @@ public sealed class AdminApiClient
         return ApiResult.Success();
     }
 
+    public async Task<ApiResult> UnlockUserAsync(Guid userId)
+    {
+        var response = await HttpCall.TrySendAsync(() => _http.PostAsync($"api/v1/admin/users/{userId}/unlock", null));
+        if (response is null)
+            return ApiResult.Failed(null, HttpCall.NetworkErrorMessage);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (code, message) = await ApiErrorReader.ReadAsync(response);
+            return ApiResult.Failed(code, message);
+        }
+
+        return ApiResult.Success();
+    }
+
     public async Task<ApiResult<IReadOnlyList<ProviderHealthResponse>>> GetProviderHealthAsync()
     {
         var response = await HttpCall.TrySendAsync(() => _http.GetAsync("api/v1/admin/provider-health"));

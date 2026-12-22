@@ -255,6 +255,10 @@
                                 @if (user.IsLockedOut)
                                 {
                                     <MudChip T="string" Color="Color.Warning" Size="Size.Small">Locked</MudChip>
+                                    <MudButton Size="Size.Small" Variant="Variant.Text"
+                                               OnClick="@(() => UnlockUserAsync(user.Id))" Disabled="_unlockingUserId == user.Id">
+                                        @(_unlockingUserId == user.Id ? "Unlocking..." : "Unlock")
+                                    </MudButton>
                                 }
                             </td>
                             @foreach (var role in AllRoles)
@@ -720,6 +724,7 @@
     private bool _isLoadingUsers = true;
     private string? _usersError;
     private Guid? _savingUserId;
+    private Guid? _unlockingUserId;
 
     private List<ProviderHealthResponse> _providerHealth = new();
     private bool _isLoadingHealth;
@@ -957,6 +962,24 @@
         }
 
         Snackbar.Add("Roles updated.", Severity.Success);
+        await LoadUsersAsync();
+    }
+
+    private async Task UnlockUserAsync(Guid userId)
+    {
+        _unlockingUserId = userId;
+
+        var result = await AdminApiClient.UnlockUserAsync(userId);
+
+        _unlockingUserId = null;
+
+        if (!result.IsSuccess)
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Failed to unlock user.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add("User unlocked.", Severity.Success);
         await LoadUsersAsync();
     }
 
